@@ -206,6 +206,30 @@ Slice rates with one or two cases are diagnostic, not stable estimates. Report
 counts, selection method, missing categories, label uncertainty, and known
 production differences. "No failures observed" is not "failure is impossible."
 
+### Task families and repeated trials
+
+Store `family_id`, `task_id`, `variant_id`, environment snapshot, and planned
+`repeat_id` in the evaluation manifest or its companion run plan. Five
+paraphrases of one source question are not five independent topics. Keep
+shared-source, template, and repository families together across splits;
+otherwise deduplication can pass while answer-bearing structure leaks.
+
+Declare the estimand (the quantity being estimated). An attempt-weighted rate
+asks about a scheduled run; an equal-task mean asks about a task sampled from
+this set; a production-weighted mean needs defensible deployment weights.
+Report tasks, families, repetitions, and slice counts separately. More repeats
+reduce uncertainty about these tasks' variability, not missing task coverage.
+
+For architecture comparisons, pair designs on the same task and environment
+reset for every repetition. Randomize or alternate execution order to limit
+time-of-day and cache effects, and record simulator and provider versions.
+A shared seed is useful only where its semantics are supported; it does not
+guarantee identical random behavior across different models. Predeclare repeats
+and stopping rules, then protect the test run plan as well as its labels.
+The [paired example in Chapter 23](23-debugging-and-optimization.md#build-it-in-python)
+resamples whole tasks; resample families instead when shared templates or
+repositories are the independent sampling unit.
+
 ## Build it in Python
 
 This standard-library Python 3.11 lab creates 12 synthetic manifest records,

@@ -2,7 +2,7 @@
 
 > Status: reviewing
 > Owner: Agentic System Design maintainers
-> Last verified: 2026-09-06
+> Last verified: 2026-11-27
 
 **On this page**
 
@@ -119,7 +119,10 @@ roll forward when rollback is no longer compatible.
 Inventory request, execution, working context, artifact, optional memory, evidence, source,
 index, cache, and message state before choosing products. Record access pattern, atomicity,
 consistency, query, size, latency, isolation, retention, deletion, and recovery. Working
-context is disposable; an index or cache is rebuildable; neither is a source of truth.
+context is a bounded projection, not execution truth; an index or cache is rebuildable.
+Reconstruction still requires pinned source versions or retained authorized evidence. If
+that material no longer exists or access was revoked, pause or fail safely rather than
+silently substitute a changed source.
 
 Every key includes tenant scope. Add run, source, version, time, or bounded shard components
 for access and distribution. Concurrent workers use leases and compare-and-set. Duplicate
@@ -137,6 +140,148 @@ Retention and deletion cover primary rows, indexes, caches, optional memory, eva
 copies, and scheduled backup expiry. An immutable backup may expire later; do not promise
 instant erasure. Restore tests verify keys, policy dependencies, integrity, consistency point,
 candidate RPO, and candidate RTO.
+
+### Separate notification, observation, progress and output
+
+Chapter 28's L5 record boundary supports L2 coordination. It is not “one conversation table.”
+A database may hold several categories physically, but each needs its own schema, access,
+transaction and lifecycle rules.
+
+| Category | Northstar example | Authority, consistency and recovery |
+|---|---|---|
+| Task specification | Question, requested scope, tenant/principal, absolute deadline and release pin | Immutable admitted input plus separately versioned cancellation/authority status; not a prompt transcript |
+| Domain events/outbox | `TaskReady`, `ApprovalRecorded`, `OutcomeRecorded` with event ID, run ID and schema version | Durable notifications about committed changes; transactional with that change, redelivery allowed |
+| Working context | Selected passages, source versions, bounded prior observations, context-manifest digest | Reconstructed projection under current authorization; in-memory or short-lived encrypted scratch, never arbitrary authority |
+| Checkpoint | State, revision, lease epoch, budget spent, event position, context/artifact references | Conditional transactional progress; enough to resume safely without replaying a model's private reasoning |
+| Effect intent/receipt | Exact action/destination/digest, scoped key, status and target receipt | Authoritative local recovery record backed by target lookup; retained through maximum replay/restore horizon |
+| Artifact | Immutable cited report version or authorized source snapshot | Object with digest/classification/owner; authoritative reference visible only after object verification |
+| Approval/audit | Reviewer reference, exact payload digest, policy version, expiry, decision and effect outcome | Restricted evidence; approval authority also rechecked at execution, never derived from a trace |
+| Index/cache | Permission-tagged chunks, search index, context cache | Derived acceleration; current permission checks, lineage, deletion/rebuild path |
+| Optional memory | Purpose-limited user preference or reviewed fact | Explicit opt-in, provenance, scope and expiry; not automatically every previous conversation |
+| Telemetry | Sampled spans and aggregate metrics | Diagnostic data product described in Chapter 30, not a task or receipt database |
+
+Events say **what committed**, context says **what the model may observe**, checkpoints say
+**where execution may safely resume**, and artifacts say **what was produced**. Retaining an
+append-only event stream does not imply the entire system is event-sourced; a checkpoint may
+be the authoritative current state with events as notifications/audit. Declare which it is.
+If event replay reconstructs state, reducers must be deterministic, versioned, and forbidden
+from calling models or effects during replay.
+
+An event references a protected artifact rather than embedding the full report. A checkpoint
+references a context manifest of source/version IDs and selection rules rather than duplicating
+every token at every step. Preserve only the content needed for authorized review and recovery,
+with an explicit retention purpose; do not store private chain-of-thought anywhere.
+
+### Commit boundaries and read contracts
+
+Use a transactional store for a tenant/run aggregate: task revision, checkpoint, budget
+reservation/spend, approval binding, intent/receipt, and outbox entry where atomicity is needed.
+Enforce unique `(tenant, run, effect_key)` and conditional revision/lease updates.
+Atomicity is not obtained by choosing the word “strong” on several separate databases.
+
+For an artifact that lives in object storage, first upload to a versioned, tenant-scoped key,
+verify its digest and durable existence, then conditionally commit its reference plus
+checkpoint/outbox in the transactional store. A crash before reference commit leaves an
+unreferenced object; a grace-period garbage collector can remove it after checking active
+uploads, holds and references. A failed upload must not yield a visible completed report.
+A crash after reference commit is recovered by reading the same object/version, not
+regenerating a different approved report.
+
+Strongly consistent authoritative reads (or an equivalent serialized aggregate) decide
+approval validity, current checkpoint and effect deduplication. A dashboard/index projection
+may lag if labeled. A status API requiring read-your-write behavior reads the authoritative
+aggregate or waits for a documented projection watermark; it must not show “not published”
+just because a receipt view is behind.
+
+Tenant scope is enforced in the repository API, storage keys and authorization layer, not
+only a SQL `WHERE` convention. Store references include artifact tenant and classification;
+resolving an ID never bypasses access checks. A physical partition can use a deterministic
+hash of `(tenant, run)` for aggregate distribution. Keep one run's transactional records
+co-located; salt *derived index* keys separately if measured load needs it. Splitting one
+aggregate across partitions may sacrifice required atomicity.
+
+### Synthetic footprint and retention envelope
+
+For planning only, assume **1,000 runs/day**, six 2 KiB domain events and four 8 KiB
+checkpoint versions per run, one 64 KiB context projection, and one 256 KiB report. These are
+**synthetic sizes and rates, not Northstar measurements**. Decimal MB estimates below use
+1 MB = 1,000,000 bytes, while KiB = 1,024 bytes.
+
+| Record class | Generated per day | Illustrative active retention / resulting payload |
+|---|---:|---|
+| Domain events | 12.288 MB | 7 days / 86.016 MB |
+| Checkpoint versions | 32.768 MB | 7 days after terminal and no unresolved effect / about 229.376 MB at steady state |
+| Disposable context copies | 65.536 MB | 1 hour average / about 2.731 MB |
+| Report objects | 262.144 MB | 30 days / 7,864.320 MB |
+| Restricted receipt/audit metadata | Schema-dependent, not estimated here | 90 days, subject to approved purpose/holds |
+| Backups | Depends on snapshots, change rate and compression | 35-day rolling expiry in this example |
+
+These payload calculations omit indexes, replicas, source snapshots, retained task metadata,
+unresolved long runs, compression, backup duplication and audit sizes. They are not storage
+capacity procurement estimates. Checkpoint expiry must not remove pending approvals or the
+minimal task/key/digest records needed to interpret retained receipts.
+
+Deduplication retention is constrained by the longest possible delayed delivery, manual replay,
+resumable run and backup restore window. With a synthetic 35-day backup horizon plus a 7-day
+delivery/replay allowance, deleting effect keys after seven days is unsafe; retain scoped
+key/digest/receipt metadata through at least that combined 42-day possibility, and align the
+target's idempotency retention. This example uses 90 days, not a universal legal rule.
+Reject expired replay explicitly. Changing a report creates a new authorized version/key,
+not a way to evade previous-effect reconciliation.
+
+### State lifecycle includes cancellation, retention and deletion
+
+```mermaid
+flowchart LR
+    A[Active or awaiting approval] --> T[Terminal and reconciled]
+    T --> R[Retained by purpose]
+    R --> D{Deletion eligible and no hold?}
+    D -->|no| R
+    D -->|yes| X[Tombstone and derivative purge]
+    X --> B[Backup expiry and verified closure]
+```
+
+**Takeaway:** execution termination starts a governed lifecycle; it does not instantly erase
+every record.
+
+**Equivalent text description:** active or paused work reaches a reconciled terminal state,
+then remains only for an approved purpose. A hold or unresolved duty blocks deletion;
+eligible data receives a tombstone and derivative purge, followed by scheduled backup expiry
+and verified closure.
+
+Checkpoint transitions preserve consumed budgets and pin run inputs. `awaiting_approval`
+releases worker capacity but retains the exact report/digest and expiry. Cancellation revokes
+future work, invalidates unexecuted approvals and leaves outstanding intents to reconcile.
+Only authoritative receipt/absence evidence resolves an unknown effect. Terminal work can
+discard context copies while retaining minimally necessary task, approval, receipt and report
+records. “Completed” does not mean “eligible to delete.”
+
+Deletion proceeds as an idempotent workflow with a location inventory: primary records,
+artifact versions, index chunks, cache, optional memory, evaluation copies and export stores.
+Write a minimal tenant-qualified tombstone/generation and deny reads first, invalidate
+derivatives, then purge eligible content and verify acknowledgments. A tombstone is itself
+retained data and needs its own purpose and expiry. Hold exceptions require qualified review;
+do not treat blanket indefinite retention as an engineering default.
+
+Source revocation is faster than physical deletion: deny access immediately using current
+authority/version and invalidate cached/indexed permissions. Summaries and embeddings remain
+derived content subject to lineage and deletion; they are not anonymized just because their
+representation differs.
+
+### Restore without resurrecting deleted data or repeating effects
+
+Restore to an isolated environment with the selected database consistency point and matching
+artifact versions. Verify foreign references, artifact digests, tenant keys, checkpoint
+readers, outbox positions and actual task counts. Overlay current deletion tombstones,
+revocations and policy restrictions from the protected recovery ledger before any user reads
+or execution; an old backup must not resurrect a revoked identity or deleted document.
+
+Query target receipts for unresolved or rolled-back intents before resuming publication,
+as in Chapter 29. Rebuild indexes from surviving authorized sources, never from deleted
+cached passages. Track backup sets that still contain deleted content and their scheduled
+expiry; do not claim physical erasure until that path is complete. Measure data loss against
+the declared RPO and time to a *safe usable service*, including reconciliation and derivative
+rebuild, against RTO—not only the time to restore a database file.
 
 ## Build it in Python
 
@@ -167,23 +312,40 @@ counts = Counter(key.split("/")[0] for key in keys)
 assert max(counts.values()) / sum(counts.values()) == 0.8
 backup = "\n".join(",".join(map(str, row)) for row in db.execute("select * from runs"))
 assert "complete" in backup and "stale-writer" not in backup
+db.commit()
+restored = sqlite3.connect(":memory:")
+db.backup(restored)
+assert restored.execute("pragma integrity_check").fetchone() == ("ok",)
+assert restored.execute("select * from runs").fetchall() == db.execute("select * from runs").fetchall()
+restored.close()
+db.close()
 print("PASS: conflict, duplicate, hot-key, and restore fixture checks")
 ```
 
 The Python 3.11 lab uses standard-library SQLite, synthetic tenant IDs, and no network.
+The in-memory backup really restores table contents, but does not prove disaster recovery,
+artifact consistency or durable effect deduplication. `dict.fromkeys` only illustrates
+duplicate identifiers; persisted consumer receipts and target keys are still necessary.
 
 ## Microsoft implementation
 
-Azure Service Bus is a volatile messaging candidate (SRC-049). Reverify delivery semantics,
-SDK support, limits, regions, and identity within 30 days of release. No database product is
-selected here. Store choices must satisfy Northstar's provider-neutral state contract.
+[Service Bus](https://learn.microsoft.com/en-us/azure/service-bus-messaging/message-transfers-locks-settlement)
+provides messaging, not the sole run-state store.
+The [Cosmos DB outbox example](https://learn.microsoft.com/en-us/azure/architecture/databases/guide/transactional-out-box-cosmos)
+uses transactional batches within one logical partition; it cannot give atomicity across
+arbitrary partitioned records or external effects.
+[Blob soft delete](https://learn.microsoft.com/en-us/azure/storage/blobs/soft-delete-blob-overview)
+retains deleted data for a configured recovery period, so soft deletion is not immediate
+physical erasure. Reverify delivery, storage protection, SDK support, region and identity
+semantics within 30 days of release. No database product is selected by this chapter.
 
 ## How leading teams approach it
 
-Distributed-data literature explains replication, partitioning, consistency, and recovery
-tradeoffs (SRC-072). Official data-protection principles are qualified-review input for
-purpose, minimization, retention, security, and rights, not legal advice or an automatic
-compliance claim (SRC-063).
+The official outbox guidance ties transactions to an actual storage scope, and blob
+protection guidance distinguishes logical deletion from recovery retention. Northstar makes
+those constraints visible in state ownership and restore tests. Retention periods, hold
+exceptions and deletion obligations require qualified organizational/legal review; worked
+values above are not legal advice or a compliance claim.
 
 ## Failure lab
 
@@ -253,14 +415,17 @@ salting, aggregation, admission control, and dedicated isolation for one hot key
 
 ## Hands-on lab
 
-Extend the SQLite fixture with schema versions, expand-and-contract migration, tombstones,
-derived-index rows, temporary-file backup and restore, integrity hashes, and 1,000 seeded
-partition keys. Test cleanup of temporary files and scheduled backup expiry metadata.
+Run the [offline companion](../../../case-study/northstar/README.md) for separate persisted
+checkpoint/target-receipt recovery. Extend the SQLite fixture with schema versions,
+expand-and-contract migration, tombstones, derived-index rows, repository-local file backup
+and restore, integrity hashes, and 1,000 seeded partition keys. Verify that restored deleted
+data stays inaccessible and unresolved effects reconcile before dispatch. Test cleanup of
+only the chosen scratch files and scheduled backup expiry metadata.
 
 ## Sources
 
-- SRC-049, Microsoft, *Azure Service Bus messaging documentation*. Volatile; accessed 2026-09-05.
-- SRC-063, European Union, *Regulation (EU) 2016/679*. Evolving; qualified-review input, not legal advice.
-- SRC-072, O'Reilly Media, *Designing Data-Intensive Applications*. Durable.
+- **SRC-135** - Microsoft, [Transactional Outbox with Azure Cosmos DB](https://learn.microsoft.com/en-us/azure/architecture/databases/guide/transactional-out-box-cosmos). State/event atomicity and partition scope; evolving, checked 2026-11-27.
+- **SRC-138** - Microsoft, [Service Bus transfers, locks and settlement](https://learn.microsoft.com/en-us/azure/service-bus-messaging/message-transfers-locks-settlement). Delivery and settlement are distinct from durable task state; volatile, checked 2026-11-27.
+- **SRC-140** - Microsoft, [Blob soft delete overview](https://learn.microsoft.com/en-us/azure/storage/blobs/soft-delete-blob-overview). Retained recoverability before permanent deletion; volatile, checked 2026-11-27.
 
 **Navigation:** [Previous: Chapter 31: Deployment and Delivery](31-deployment-and-delivery.md) | [Module 07 overview](../README.md) | [Next: Chapter 33: Performance and Cost Engineering](../../08-scale-economics-lifecycle/chapters/33-performance-cost-engineering.md)

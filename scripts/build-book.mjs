@@ -2,6 +2,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { pathToFileURL } from "node:url";
 
 import katex from "katex";
@@ -9,18 +11,20 @@ import MarkdownIt from "markdown-it";
 import anchor from "markdown-it-anchor";
 import texmath from "markdown-it-texmath";
 import { parse as parseCsv } from "csv-parse/sync";
-import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber } from "pdf-lib";
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString } from "pdf-lib";
 import puppeteer from "puppeteer";
 
 const root = path.resolve(import.meta.dirname, "..");
+const sourceRepositoryUrl = "https://github.com/VikrantSingh01/Agentic_System_Design/blob/main/";
 const modulesRoot = path.join(root, "modules");
 const readerGuidePath = path.join(root, "front-matter", "reader-guide.md");
 const sourceLedgerPath = path.join(root, "research", "source-ledger.csv");
-const appendixPaths = [
+export const appendixPaths = [
   path.join(root, "back-matter", "appendix-a-production-rollout.md"),
   path.join(root, "back-matter", "appendix-b-evaluation-test-plan.md"),
   path.join(root, "back-matter", "appendix-c-security-review.md"),
   path.join(root, "back-matter", "appendix-d-agentic-system-design-interviews.md"),
+  path.join(root, "back-matter", "appendix-e-standards-and-evidence-maintenance.md"),
 ];
 const buildRoot = path.join(root, "build", "book");
 const outputRoot = path.join(root, "book");
@@ -36,7 +40,7 @@ const escapeHtml = (value) => value
   .replaceAll(">", "&gt;");
 
 const markdown = new MarkdownIt({ html: true, linkify: true, typographer: false })
-  .use(anchor, { permalink: false })
+  .use(anchor, { permalink: false, slugify: (heading) => heading.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s/g, "-") })
   .use(texmath, {
     engine: katex,
     delimiters: "dollars",
@@ -47,16 +51,90 @@ const defaultFence = markdown.renderer.rules.fence.bind(markdown.renderer.rules)
 markdown.renderer.rules.fence = (tokens, index, options, environment, renderer) => {
   const token = tokens[index];
   if (token.info.trim() === "mermaid") {
-    return `<figure class="diagram"><div class="mermaid">${escapeHtml(token.content)}</div></figure>`;
+    const number = ++environment.diagramNumber;
+    const id = `${environment.id}-figure-${number}`;
+    const label = `Figure ${environment.figurePrefix}.${number}: ${token.meta?.heading || environment.title}`;
+    return `<figure class="diagram" id="${id}" aria-labelledby="${id}-caption"><div class="mermaid" role="img" aria-label="${escapeHtml(label).replaceAll('"', "&quot;")}">${escapeHtml(token.content)}</div><figcaption id="${id}-caption">${escapeHtml(label)}</figcaption><button type="button" class="web-only diagram-expand" data-diagram="${id}" aria-haspopup="dialog" aria-label="View ${escapeHtml(label).replaceAll('"', "&quot;")} full size">View full size</button></figure>`;
   }
   return defaultFence(tokens, index, options, environment, renderer);
 };
 
 function removeReaderNavigation(source) {
   return source
-    .replace(/^\*\*On this page\*\*[\s\S]*?(?=^## The problem)/m, "")
     .replace(/^\*\*Navigation:\*\*.*$/gm, "")
     .replace(/^\*\*Continue:\*\*.*$/gm, "");
+}
+
+// Parse every document before rendering so forward chapter links can resolve headings.
+export function createBookRenderer(documents) {
+  const byPath = new Map();
+  const globalIds = new Set(["contents", "references", "glossary", ...documents.map((document) => document.id)]);
+  for (const document of documents) {
+    document.tokens = markdown.parse(withoutFirstHeading(removeReaderNavigation(document.source)), {});
+    document.fragments = new Map();
+    for (const token of document.tokens) {
+      if (token.type !== "heading_open") continue;
+      const fragment = token.attrGet("id");
+      const scoped = `${document.id}--${fragment}`;
+      document.fragments.set(fragment, scoped);
+      token.attrSet("id", scoped);
+    }
+    const firstHeading = markdown.parse(document.source.match(/^# .+$/m)?.[0] ?? "", {});
+    const titleFragment = firstHeading.find((token) => token.type === "heading_open")?.attrGet("id");
+    if (titleFragment) document.fragments.set(titleFragment, document.id);
+    byPath.set(path.resolve(document.path), document);
+  }
+  const rewrite = (href, document) => {
+    if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(href)) return href;
+    const hashIndex = href.indexOf("#");
+    const file = hashIndex < 0 ? href : href.slice(0, hashIndex);
+    const fragment = hashIndex < 0 ? "" : href.slice(hashIndex + 1);
+    let decodedFile;
+    let decodedFragment;
+    try {
+      decodedFile = decodeURIComponent(file.split("?")[0]);
+      decodedFragment = decodeURIComponent(fragment);
+    } catch { return href; }
+    const target = file ? byPath.get(path.resolve(path.dirname(document.path), decodedFile)) : document;
+    if (target) {
+      if (!fragment) return `#${target.id}`;
+      if (!file && globalIds.has(decodedFragment)) return `#${decodedFragment}`;
+      const scoped = target.fragments.get(decodedFragment);
+      if (!scoped) throw new Error(`Unknown book fragment "${fragment}" in ${document.path}: ${href}`);
+      return `#${scoped}`;
+    }
+    const absolute = path.resolve(path.dirname(document.path), decodedFile);
+    const relative = path.relative(root, absolute).split(path.sep).join("/");
+    const suffix = (file.includes("?") ? file.slice(file.indexOf("?")) : "") + (hashIndex < 0 ? "" : href.slice(hashIndex));
+    if (relative.startsWith("visuals/")) return relative + suffix;
+    if (relative === "case-study/northstar/README.md") return "companion/northstar/index.html" + suffix;
+    if (relative === "case-study/northstar/reference.py") return "companion/northstar/reference.py" + suffix;
+    if (file && relative && !relative.startsWith("../") && !path.isAbsolute(relative)) {
+      return sourceRepositoryUrl + relative.split("/").map(encodeURIComponent).join("/") + suffix;
+    }
+    return href;
+  };
+  const render = (document) => {
+    const environment = { ...document, diagramNumber: 0, figurePrefix: document.number ?? document.id.replace("appendix-", "").toUpperCase() };
+    const visit = (tokens) => {
+      tokens.forEach((token) => {
+        for (const attribute of ["href", "src"]) {
+          const value = token.attrGet(attribute);
+          if (value) token.attrSet(attribute, rewrite(value, document));
+        }
+        if (token.children) visit(token.children);
+      });
+    };
+    visit(document.tokens);
+    // Keep heading context tied to each fence, rather than the last heading in the document.
+    let heading = "";
+    for (const [index, token] of document.tokens.entries()) {
+      if (token.type === "heading_open") heading = document.tokens[index + 1]?.content ?? "";
+      if (token.type === "fence") token.meta = { heading };
+    }
+    return markdown.renderer.render(document.tokens, markdown.options, environment);
+  };
+  return { render, rewrite };
 }
 
 function withoutFirstHeading(source) {
@@ -69,7 +147,7 @@ function titleFrom(source, pattern, label) {
   return match[1].trim();
 }
 
-async function collectBook() {
+export async function collectBook() {
   const entries = await fs.readdir(modulesRoot, { withFileTypes: true });
   const moduleDirs = entries
     .filter((entry) => entry.isDirectory() && /^\d{2}-/.test(entry.name))
@@ -94,7 +172,8 @@ async function collectBook() {
       number: moduleNumber,
       title: moduleTitle,
       id: `module-${String(moduleNumber).padStart(2, "0")}`,
-      body: markdown.render(withoutFirstHeading(removeReaderNavigation(moduleSource))),
+      path: modulePath,
+      source: moduleSource,
       chapters: [],
     };
 
@@ -110,7 +189,7 @@ async function collectBook() {
         title: heading,
         id: `chapter-${String(number).padStart(2, "0")}`,
         source: chapterSource,
-        body: markdown.render(withoutFirstHeading(removeReaderNavigation(chapterSource))),
+        path: chapterPath,
       };
       moduleRecord.chapters.push(chapter);
       chapters.push(chapter);
@@ -136,7 +215,12 @@ function tableOfContents(modules, supplementalEntries) {
   return moduleEntries + backMatterEntries;
 }
 
-function bookSections(modules) {
+export function bookSections(modules) {
+  const chapters = modules.flatMap((module) => module.chapters);
+  const navigation = (chapter) => {
+    const index = chapters.indexOf(chapter);
+    return `<nav class="web-only chapter-navigation" aria-label="Chapter navigation">${index > 0 ? `<a rel="prev" href="#${chapters[index - 1].id}">Previous: ${escapeHtml(chapters[index - 1].title)}</a>` : "<span></span>"}${index + 1 < chapters.length ? `<a rel="next" href="#${chapters[index + 1].id}">Next: ${escapeHtml(chapters[index + 1].title)}</a>` : "<span></span>"}</nav>`;
+  };
   return modules.map((module) => `
     <section class="module-opener" id="${module.id}">
       <p class="part-label">Part ${String(module.number).padStart(2, "0")}</p>
@@ -148,15 +232,12 @@ function bookSections(modules) {
         <a class="web-only back-to-contents" href="#contents">Contents</a>
         <h1>${chapter.title}</h1>
         ${chapter.body}
+        ${navigation(chapter)}
       </article>`).join("")}`).join("");
 }
 
-function renderAppendix(source, id, title) {
-  const inBookLinks = withoutFirstHeading(source).replace(
-    /\(\.\.\/modules\/[^)]+\/chapters\/(\d{2})-[^)]+\.md(?:#[^)]*)?\)/g,
-    (_, chapter) => `(#chapter-${chapter})`,
-  );
-  return `<section class="back-matter appendix" id="${id}"><p class="part-label">Appendix</p><h1>${title}</h1>${markdown.render(inBookLinks)}</section>`;
+function renderAppendix(body, id, title) {
+  return `<section class="back-matter appendix" id="${id}"><p class="part-label">Appendix</p><h1>${title}</h1>${body}</section>`;
 }
 
 function glossarySection(modules) {
@@ -218,7 +299,7 @@ function referencesSection(sourceLedger) {
   };
 }
 
-function styles(katexCss) {
+export function styles(katexCss) {
   return `
 ${katexCss}
 :root { --ink:#18222b; --muted:#53606a; --blue:#0b5c7a; --teal:#087f6d; --gold:#a66b00; --paper:#ffffff; --wash:#eef5f6; --line:#c9d6d9; }
@@ -245,6 +326,17 @@ code { font-family:Consolas,"Courier New",monospace; font-size:.88em; }
 img, svg { max-width:100%; height:auto; }
 .diagram { margin:1rem 0; padding:.45rem; text-align:center; border:1px solid var(--line); background:white; break-inside:avoid-page; }
 .diagram svg { max-width:100% !important; height:auto !important; max-height:220mm; }
+.diagram figcaption { margin:.6rem 0; color:var(--muted); font:600 9pt/1.4 "Segoe UI",sans-serif; }
+button { font:inherit; cursor:pointer; }
+a:focus-visible, button:focus-visible { outline:3px solid var(--teal); outline-offset:3px; }
+.diagram-dialog { width:96vw; max-width:none; height:94vh; max-height:94vh; padding:1rem; border:2px solid var(--blue); }
+.diagram-dialog::backdrop { background:rgba(0,0,0,.65); }
+.diagram-dialog:not([open]) { display:none; }
+.diagram-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem; }
+.diagram-toolbar h2 { flex:1 1 20rem; margin:0; border:0; font-size:14pt; }
+.diagram-viewport { height:calc(100% - 7rem); overflow:auto; margin-top:1rem; }
+.diagram-fullsize { width:max-content; min-width:100%; transform-origin:top left; }
+.diagram-fullsize svg { max-width:none !important; max-height:none !important; }
 .katex-display { overflow:hidden; font-size:.92em; }
 .cover { position:relative; height:245mm; overflow:hidden; padding:18mm 18mm 16mm; color:#f7f3e8; background:#101512; break-after:page; }
 .cover::before { content:""; position:absolute; inset:0 auto 0 0; width:5mm; background:#f0523d; }
@@ -333,6 +425,11 @@ img, svg { max-width:100%; height:auto; }
   .contents .toc-leader, .contents .toc-page { display:none; }
   .module-opener, .chapter { min-height:0; padding-top:4rem; scroll-margin-top:3rem; }
   .back-to-contents { float:right; margin:.5rem 0 1rem 1rem; color:var(--teal); font:600 9pt/1.3 "Segoe UI",sans-serif; }
+  [id] { scroll-margin-top:4rem; }
+  .chapter-navigation { display:flex; justify-content:space-between; gap:1.5rem; margin:2rem 0; padding-top:1rem; border-top:1px solid var(--line); font-family:"Segoe UI",sans-serif; }
+  .chapter-navigation a { flex:1; }
+  .chapter-navigation a[rel="next"] { text-align:right; }
+  .diagram-expand { margin:.4rem auto; padding:.5rem .8rem; border:1px solid var(--blue); border-radius:4px; color:var(--blue); background:white; }
 }
 @media screen and (max-width:700px) {
   html { font-size:10pt; }
@@ -362,7 +459,12 @@ img, svg { max-width:100%; height:auto; }
   pre code { display:block; width:max-content; min-width:100%; }
   :not(pre) > code { white-space:normal; overflow-wrap:anywhere; }
   .katex-display { max-width:100%; overflow-x:auto; overflow-y:hidden; }
-  .diagram, .diagram svg { max-width:100%; overflow:hidden; }
+  .diagram { max-width:100%; margin:1rem 0; overflow-x:auto; }
+  .diagram .mermaid { overflow-x:auto; }
+  .diagram svg { min-width:480px; max-width:none !important; }
+  .chapter-navigation { flex-direction:column; }
+  .chapter-navigation a[rel="next"] { text-align:left; }
+  .diagram-dialog { padding:.6rem; }
   .reader-guide table:nth-of-type(2),
   .reader-guide table:nth-of-type(2) tbody,
   .reader-guide table:nth-of-type(2) tr,
@@ -376,10 +478,11 @@ img, svg { max-width:100%; height:auto; }
   .reader-guide table:nth-of-type(2) td:nth-child(2)::before { content:"Focused path"; }
   .reader-guide table:nth-of-type(2) td:nth-child(3)::before { content:"Decision or output"; }
 }
+@media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } }
 `;
 }
 
-async function findBrowser() {
+export async function findBrowser() {
   const shellRoot = path.join(os.homedir(), ".cache", "puppeteer", "chrome-headless-shell");
   try {
     const versions = (await fs.readdir(shellRoot)).sort().reverse();
@@ -521,12 +624,149 @@ function replacePdfOutline(document, modules, supplementalEntries) {
   return outline.total;
 }
 
+export function diagramControls() {
+  const dialog = document.querySelector(".diagram-dialog");
+  const viewport = dialog.querySelector(".diagram-viewport");
+  const canvas = dialog.querySelector(".diagram-fullsize");
+  const title = dialog.querySelector("#diagram-dialog-title");
+  let trigger;
+  let width = 0;
+  let zoom = 1;
+  const resize = () => {
+    canvas.style.width = `${width * zoom}px`;
+    const svg = canvas.querySelector("svg");
+    svg.style.width = `${width * zoom}px`;
+    svg.style.height = "auto";
+    dialog.querySelector("output").textContent = `${Math.round(zoom * 100)}%`;
+  };
+  const changeZoom = (value) => {
+    zoom = Math.min(4, Math.max(.25, value));
+    resize();
+  };
+  document.querySelectorAll(".diagram-expand").forEach((button) => {
+    button.addEventListener("click", () => {
+      const figure = document.getElementById(button.dataset.diagram);
+      const source = figure.querySelector("svg");
+      if (!source) return;
+      trigger = button;
+      title.textContent = figure.querySelector("figcaption").textContent;
+      const clone = source.cloneNode(true);
+      const ids = new Map();
+      [clone, ...clone.querySelectorAll("[id]")].forEach((element) => {
+        if (element.id) ids.set(element.id, `fullsize-${element.id}`);
+      });
+      [clone, ...clone.querySelectorAll("*")].forEach((element) => {
+        for (const attribute of [...element.attributes]) {
+          let value = attribute.value;
+          if (attribute.name === "id") value = ids.get(value);
+          else if (["aria-labelledby", "aria-describedby"].includes(attribute.name)) {
+            value = value.split(" ").map((id) => ids.get(id) ?? id).join(" ");
+          } else {
+            for (const [id, replacement] of ids) {
+              value = value.replaceAll(`url(#${id})`, `url(#${replacement})`);
+              if (value === `#${id}`) value = `#${replacement}`;
+            }
+          }
+          element.setAttribute(attribute.name, value);
+        }
+        if (element.tagName.toLowerCase() === "style") {
+          for (const [id, replacement] of ids) {
+            element.textContent = element.textContent.replaceAll(`#${id}`, `#${replacement}`);
+          }
+        }
+      });
+      canvas.replaceChildren(clone);
+      width = source.viewBox.baseVal.width || source.getBoundingClientRect().width || 800;
+      zoom = 1;
+      dialog.showModal();
+      resize();
+      viewport.scrollTo(0, 0);
+      dialog.querySelector("[data-close]").focus();
+    });
+  });
+  dialog.querySelector("[data-close]").addEventListener("click", () => dialog.close());
+  dialog.querySelector("[data-zoom-in]").addEventListener("click", () => changeZoom(zoom + .25));
+  dialog.querySelector("[data-zoom-out]").addEventListener("click", () => changeZoom(zoom - .25));
+  dialog.querySelector("[data-reset]").addEventListener("click", () => changeZoom(1));
+  dialog.addEventListener("close", () => {
+    canvas.replaceChildren();
+    trigger?.focus();
+  });
+  dialog.addEventListener("keydown", (event) => {
+    if (["+", "=", "-", "0"].includes(event.key)) {
+      event.preventDefault();
+      changeZoom(event.key === "0" ? 1 : zoom + (event.key === "-" ? -.25 : .25));
+    }
+  });
+}
+
+export const diagramDialog = `<dialog class="web-only diagram-dialog" aria-labelledby="diagram-dialog-title" aria-describedby="diagram-dialog-help">
+  <div class="diagram-toolbar"><h2 id="diagram-dialog-title">Diagram</h2><button type="button" data-close aria-label="Close full-size diagram">Close</button><button type="button" data-zoom-out aria-label="Zoom out">−</button><output aria-live="polite">100%</output><button type="button" data-zoom-in aria-label="Zoom in">+</button><button type="button" data-reset>Reset zoom</button></div>
+  <p id="diagram-dialog-help">Use + and − to zoom, 0 to reset, arrow keys to scroll, and Escape to close.</p>
+  <div class="diagram-viewport" tabindex="0" role="region" aria-label="Scrollable full-size diagram"><div class="diagram-fullsize"></div></div>
+</dialog>`;
+
+export async function publishVisualAssets(destination) {
+  await fs.cp(path.join(root, "visuals"), path.join(destination, "visuals"), {
+    recursive: true,
+    filter: (source) => !source.split(path.sep).includes("tests"),
+  });
+}
+
+export async function publishCompanion(destination) {
+  const companionRoot = path.join(destination, "companion", "northstar");
+  await fs.mkdir(companionRoot, { recursive: true });
+  for (const [source, name] of [
+    [path.join(root, "case-study", "northstar", "reference.py"), "reference.py"],
+    [path.join(root, "tests", "test_northstar_reference.py"), "test_northstar_reference.py"],
+  ]) {
+    await fs.copyFile(source, path.join(companionRoot, name));
+  }
+  const guide = await fs.readFile(path.join(root, "case-study", "northstar", "README.md"), "utf8");
+  const contract = await fs.readFile(path.join(root, "case-study", "northstar", "architecture-contract.md"), "utf8");
+  const wrap = (title, body) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><style>${styles("")}</style></head><body><main class="chapter"><p><a href="../../index.html">Back to the book</a> | <a href="index.html">Companion guide</a></p>${body}</main></body></html>`;
+  const downloads = `<aside><h2>Offline companion downloads</h2><p><a href="reference.py" download>Download reference.py</a> and run <code>python reference.py demo --state-dir .northstar-demo</code> in a disposable folder with Python 3.11+. No network or packages are needed.</p><p><a href="test_northstar_reference.py" download>Download the 24-test suite</a>. To run these tests without a checkout, preserve the repository layout: save the module as <code>case-study\\northstar\\reference.py</code> and the tests as <code>tests\\test_northstar_reference.py</code> under one folder, then run the unittest command below from that folder.</p></aside>`;
+  const body = markdown.render(guide.replace("(architecture-contract.md)", "(architecture-contract.html)"), { id: "companion", title: "Northstar", diagramNumber: 0 });
+  await fs.writeFile(path.join(companionRoot, "index.html"), wrap("Northstar offline companion", downloads + body), "utf8");
+  await fs.writeFile(path.join(companionRoot, "architecture-contract.html"), wrap("Northstar architecture contract", markdown.render(contract, { id: "contract", title: "Northstar architecture contract", diagramNumber: 0 })), "utf8");
+}
+
+export function makePdfResourceLinksPortable(document) {
+  let count = 0;
+  for (const page of document.getPages()) {
+    const annotations = page.node.lookupMaybe(PDFName.of("Annots"), PDFArray);
+    if (!annotations) continue;
+    for (let index = 0; index < annotations.size(); index++) {
+      const annotation = annotations.lookup(index, PDFDict);
+      const action = annotation.lookupMaybe(PDFName.of("A"), PDFDict);
+      const uri = action?.get(PDFName.of("URI"));
+      if (!(uri instanceof PDFString || uri instanceof PDFHexString)) continue;
+      const value = uri.decodeText();
+      if (!value.startsWith("file:")) continue;
+      const resource = new URL(value);
+      const buildUrl = pathToFileURL(buildRoot + path.sep).href;
+      if (!resource.href.startsWith(buildUrl)) throw new Error(`Unexpected local PDF resource: ${value}`);
+      const relative = resource.href.slice(buildUrl.length);
+      if (!relative.startsWith("companion/") && !relative.startsWith("visuals/")) {
+        throw new Error(`Unpackaged PDF resource: ${value}`);
+      }
+      action.set(PDFName.of("URI"), PDFString.of("../docs/" + relative));
+      count++;
+    }
+  }
+  return count;
+}
+
 async function main() {
   await fs.mkdir(buildRoot, { recursive: true });
   await fs.mkdir(outputRoot, { recursive: true });
   await fs.mkdir(docsRoot, { recursive: true });
   await fs.cp(path.join(root, "node_modules", "katex", "dist", "fonts"), path.join(buildRoot, "fonts"), { recursive: true });
   await fs.cp(path.join(root, "node_modules", "katex", "dist", "fonts"), path.join(docsRoot, "fonts"), { recursive: true });
+  for (const destination of [buildRoot, docsRoot]) {
+    await publishVisualAssets(destination);
+    await publishCompanion(destination);
+  }
 
   const [{ modules }, readerGuideSource, sourceLedger, appendixSources, mermaidSource, katexCss] = await Promise.all([
     collectBook(),
@@ -537,22 +777,23 @@ async function main() {
     fs.readFile(path.join(root, "node_modules", "katex", "dist", "katex.min.css"), "utf8"),
   ]);
 
+  const readerGuide = { id: "reader-guide", path: readerGuidePath, title: "How to Use This Book", source: readerGuideSource };
   const appendices = appendixSources.map((source, index) => {
     const title = titleFrom(source, /^# (Appendix .+)$/m, appendixPaths[index]);
     const id = `appendix-${String.fromCharCode(97 + index)}`;
-    return { id, title, html: renderAppendix(source, id, title) };
+    return { id, title, source, path: appendixPaths[index] };
   });
+  if (appendices.length !== 5) throw new Error(`Expected 5 appendices, found ${appendices.length}`);
+  const documents = [readerGuide, ...modules.flatMap((module) => [module, ...module.chapters]), ...appendices];
+  const renderer = createBookRenderer(documents);
+  for (const document of documents) document.body = renderer.render(document);
+  for (const appendix of appendices) appendix.html = renderAppendix(appendix.body, appendix.id, appendix.title);
   const glossary = glossarySection(modules);
   const references = referencesSection(sourceLedger);
   const supplementalEntries = [...appendices, glossary, references];
   const backMatterHtml = supplementalEntries.map((entry) => entry.html).join("");
-  const sourceDiagramCount = modules.reduce((total, module) => total + module.chapters.reduce(
-    (chapterTotal, chapter) => chapterTotal + (chapter.body.match(/class="mermaid"/g) ?? []).length, 0), 0)
-    + appendices.reduce(
-      (total, appendix) => total + (appendix.html.match(/class="mermaid"/g) ?? []).length,
-      0,
-    );
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Building Agentic Systems: From First Principles to Production</title><style>${styles(katexCss)}</style></head>
+  const sourceDiagramCount = documents.reduce((total, document) => total + (document.body.match(/class="mermaid"/g) ?? []).length, 0);
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Building Agentic Systems: From First Principles to Production</title><style>${styles(katexCss)}</style></head>
 <body>
   <header class="web-only web-header"><a href="#contents">Building Agentic Systems</a><span>Vikrant Singh, Microsoft</span></header>
   <section class="cover">
@@ -581,14 +822,16 @@ async function main() {
       <div class="cover-meta"><p class="author">Vikrant Singh<span class="author-role">Microsoft</span></p><p class="cover-mark">Evidence before autonomy</p></div>
     </div>
   </section>
-  <section class="reader-guide" id="reader-guide"><h1>How to Use This Book</h1>${markdown.render(withoutFirstHeading(readerGuideSource))}</section>
+  <section class="reader-guide" id="reader-guide"><h1>How to Use This Book</h1>${readerGuide.body}</section>
   <nav class="contents" id="contents"><h1>Contents</h1><ol>${tableOfContents(modules, supplementalEntries)}</ol></nav>
   <main>${bookSections(modules)}</main>
   ${backMatterHtml}
+  ${diagramDialog}
   <script>${mermaidSource}</script>
   <script>
     mermaid.initialize({ startOnLoad:false, securityLevel:"strict", theme:"base", themeVariables:{ primaryColor:"#eef5f6", primaryTextColor:"#18222b", primaryBorderColor:"#0b5c7a", lineColor:"#53606a", secondaryColor:"#f2f8f7", tertiaryColor:"#fff7e6", fontFamily:"Segoe UI, sans-serif" }, flowchart:{ useMaxWidth:true, htmlLabels:true } });
-    mermaid.run().then(() => { document.documentElement.dataset.mermaidReady = "true"; }).catch((error) => { document.documentElement.dataset.mermaidError = String(error); });
+    mermaid.run().then(() => { document.documentElement.dataset.mermaidReady = "true"; }).catch((error) => { document.documentElement.dataset.mermaidError = error.message || error.str || JSON.stringify(error); });
+    (${diagramControls.toString()})();
   </script>
 </body></html>`.replace(/[\t ]+$/gm, "");
   await fs.writeFile(htmlPath, html, "utf8");
@@ -613,15 +856,20 @@ async function main() {
   try {
     const page = await browser.newPage();
     await page.goto(pathToFileURL(htmlPath).href, { waitUntil: "networkidle0", timeout: 120_000 });
-    await page.waitForFunction(() => document.documentElement.dataset.mermaidReady === "true", { timeout: 120_000 });
+    await page.waitForFunction(() => document.documentElement.dataset.mermaidReady === "true" || document.documentElement.dataset.mermaidError, { timeout: 120_000 });
     await page.evaluate(() => document.fonts.ready);
     const renderState = await page.evaluate(() => ({
       diagrams: document.querySelectorAll(".diagram svg").length,
       errors: document.querySelectorAll(".error-icon, [aria-roledescription='error']").length,
       message: document.documentElement.dataset.mermaidError ?? "",
+      duplicateIds: [...document.querySelectorAll("[id]")].map((element) => element.id).filter((id, index, ids) => ids.indexOf(id) !== index),
+      brokenFragments: [...document.querySelectorAll('a[href^="#"]')].map((link) => link.getAttribute("href")).filter((href) => !document.getElementById(decodeURIComponent(href.slice(1)))),
     }));
     if (renderState.diagrams !== sourceDiagramCount || renderState.errors || renderState.message) {
       throw new Error(`Mermaid render failed: source=${sourceDiagramCount}, rendered=${renderState.diagrams}, errors=${renderState.errors}, message=${renderState.message}`);
+    }
+    if (renderState.duplicateIds.length || renderState.brokenFragments.length) {
+      throw new Error(`Book link validation failed: duplicate IDs=${renderState.duplicateIds.join(", ")}, broken fragments=${renderState.brokenFragments.join(", ")}`);
     }
     await page.pdf(pdfOptions);
     const provisionalDocument = await PDFDocument.load(await fs.readFile(pdfPath));
@@ -669,6 +917,7 @@ async function main() {
   document.setAuthor("Vikrant Singh, Microsoft");
   document.setSubject("Designing agentic systems from first principles through production scale");
   document.setCreator("Building Agentic Systems reproducible book build");
+  const portableResourceLinks = makePdfResourceLinksPortable(document);
   const outlineEntries = replacePdfOutline(document, modules, supplementalEntries);
   const finalBytes = await document.save();
   await fs.writeFile(pdfPath, finalBytes);
@@ -678,6 +927,14 @@ async function main() {
   console.log(`Included ${glossary.count} glossary terms, ${references.count} approved references, and ${appendices.length} appendices.`);
   console.log(`Built ${path.relative(root, coverImagePath)}: ${coverWidth}x${coverHeight}, ${(coverBytes.length / 1024).toFixed(0)} KiB.`);
   console.log(`Built ${path.relative(root, webPath)}: responsive GitHub Pages edition with local fonts and diagrams.`);
+  console.log(`Converted ${portableResourceLinks} PDF resource links to portable offline-bundle paths.`);
 }
 
-await main();
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename)) {
+  if (process.argv.includes("--package")) {
+    const { stdout } = await promisify(execFile)(process.env.PYTHON || "python", [path.join(root, "scripts", "package-book.py")]);
+    process.stdout.write(stdout);
+  } else {
+    await main();
+  }
+}

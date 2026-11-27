@@ -1,0 +1,1243 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Northstar architecture contract</title><style>
+
+:root { --ink:#18222b; --muted:#53606a; --blue:#0b5c7a; --teal:#087f6d; --gold:#a66b00; --paper:#ffffff; --wash:#eef5f6; --line:#c9d6d9; }
+* { box-sizing:border-box; }
+html { font-size:10.5pt; }
+body { margin:0; color:var(--ink); background:var(--paper); font-family:Georgia,"Times New Roman",serif; line-height:1.53; }
+a { color:var(--blue); text-decoration:none; }
+p, li { orphans:3; widows:3; }
+h1, h2, h3 { color:#123d4a; font-family:"Segoe UI",Calibri,sans-serif; line-height:1.18; break-after:avoid-page; }
+h1 { margin:0 0 1rem; font-size:27pt; }
+h2 { margin:1.7rem 0 .65rem; padding-bottom:.18rem; border-bottom:1px solid var(--line); font-size:17pt; }
+h3 { margin:1.25rem 0 .45rem; font-size:13pt; color:var(--blue); }
+h4 { font-family:"Segoe UI",Calibri,sans-serif; break-after:avoid-page; }
+table { width:100%; margin:.8rem 0 1.1rem; border-collapse:collapse; font-size:8.4pt; break-inside:auto; }
+thead { display:table-header-group; }
+tr { break-inside:avoid; }
+th { color:white; background:var(--blue); text-align:left; }
+th, td { padding:.36rem .44rem; border:1px solid var(--line); vertical-align:top; }
+tbody tr:nth-child(even) { background:#f4f8f8; }
+blockquote { margin:1rem 0; padding:.25rem .9rem; color:#33454d; border-left:4px solid var(--teal); background:#f2f8f7; }
+pre { margin:.9rem 0; padding:.8rem; overflow-wrap:anywhere; white-space:pre-wrap; border:1px solid #bcc9cd; border-radius:4px; background:#f5f7f8; font:7.8pt/1.45 Consolas,"Courier New",monospace; break-inside:avoid-page; }
+code { font-family:Consolas,"Courier New",monospace; font-size:.88em; }
+:not(pre) > code { padding:.08rem .22rem; border-radius:3px; background:#edf1f2; }
+img, svg { max-width:100%; height:auto; }
+.diagram { margin:1rem 0; padding:.45rem; text-align:center; border:1px solid var(--line); background:white; break-inside:avoid-page; }
+.diagram svg { max-width:100% !important; height:auto !important; max-height:220mm; }
+.diagram figcaption { margin:.6rem 0; color:var(--muted); font:600 9pt/1.4 "Segoe UI",sans-serif; }
+button { font:inherit; cursor:pointer; }
+a:focus-visible, button:focus-visible { outline:3px solid var(--teal); outline-offset:3px; }
+.diagram-dialog { width:96vw; max-width:none; height:94vh; max-height:94vh; padding:1rem; border:2px solid var(--blue); }
+.diagram-dialog::backdrop { background:rgba(0,0,0,.65); }
+.diagram-dialog:not([open]) { display:none; }
+.diagram-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem; }
+.diagram-toolbar h2 { flex:1 1 20rem; margin:0; border:0; font-size:14pt; }
+.diagram-viewport { height:calc(100% - 7rem); overflow:auto; margin-top:1rem; }
+.diagram-fullsize { width:max-content; min-width:100%; transform-origin:top left; }
+.diagram-fullsize svg { max-width:none !important; max-height:none !important; }
+.katex-display { overflow:hidden; font-size:.92em; }
+.cover { position:relative; height:245mm; overflow:hidden; padding:18mm 18mm 16mm; color:#f7f3e8; background:#101512; break-after:page; }
+.cover::before { content:""; position:absolute; inset:0 auto 0 0; width:5mm; background:#f0523d; }
+.cover::after { content:""; position:absolute; z-index:1; right:-26mm; top:22mm; width:82mm; height:82mm; border:1px solid rgba(132,226,204,.52); transform:rotate(45deg); }
+.cover-grid { position:absolute; z-index:1; inset:0; overflow:hidden; pointer-events:none; }
+.cover-grid span { position:absolute; display:block; background:rgba(247,243,232,.1); }
+.cover-grid span:nth-child(1) { top:29mm; right:0; width:53%; height:1px; }
+.cover-grid span:nth-child(2) { top:0; right:37mm; width:1px; height:100%; }
+.cover-grid span:nth-child(3) { left:5mm; bottom:47mm; width:100%; height:1px; }
+.cover-grid span:nth-child(4) { right:12mm; bottom:15mm; width:18mm; height:18mm; background:#d8e948; }
+.cover-content { position:relative; z-index:2; display:flex; min-height:211mm; flex-direction:column; }
+.cover-topline { display:flex; align-items:center; justify-content:space-between; margin:0 0 15mm; padding-bottom:3mm; border-bottom:1px solid rgba(247,243,232,.34); font:700 8pt/1.2 "Trebuchet MS",sans-serif; text-transform:uppercase; }
+.cover-topline .cover-series { color:#84e2cc; }
+.cover-topline .cover-edition { color:#f7f3e8; }
+.cover-title-block { position:relative; max-width:164mm; }
+.cover .kicker { margin:0 0 4mm; color:#f0523d; font:700 11pt/1.2 "Trebuchet MS",sans-serif; text-transform:uppercase; }
+.cover h1 { max-width:164mm; margin:0; color:#f7f3e8; font-family:"Arial Narrow","Trebuchet MS",sans-serif; font-size:49pt; font-weight:800; line-height:.93; letter-spacing:0; text-transform:uppercase; }
+.cover h1 .cover-building { display:block; margin-bottom:2mm; color:#84e2cc; font:italic 21pt/1.1 Georgia,"Times New Roman",serif; text-transform:none; }
+.cover .subtitle { max-width:130mm; margin:7mm 0 0; padding-left:4mm; border-left:1.5mm solid #d8e948; color:#d9ded8; font:12.5pt/1.45 Georgia,"Times New Roman",serif; }
+.cover-system { width:100%; margin:14mm 0 0; font-family:"Trebuchet MS",sans-serif; }
+.cover-loop { display:grid; grid-template-columns:1fr auto 1fr auto 1fr; align-items:stretch; width:100%; border-top:1px solid rgba(247,243,232,.48); border-bottom:1px solid rgba(247,243,232,.48); }
+.cover-stage { display:grid; grid-template-columns:auto 1fr; gap:3mm; align-items:center; min-height:17mm; padding:3mm; }
+.cover-stage strong { color:#f0523d; font-size:8pt; }
+.cover-stage span { color:#f7f3e8; font-size:10pt; font-weight:700; text-transform:uppercase; }
+.cover-arrow { align-self:center; color:#d8e948; font-size:16pt; font-weight:700; }
+.cover-layers { display:grid; grid-template-columns:repeat(4,1fr); margin-top:4mm; border:1px solid rgba(132,226,204,.56); }
+.cover-layer { min-height:14mm; padding:3mm; border-right:1px solid rgba(132,226,204,.4); }
+.cover-layer:last-child { border-right:0; }
+.cover-layer b { display:block; margin-bottom:1mm; color:#84e2cc; font-size:7.5pt; text-transform:uppercase; }
+.cover-layer span { display:block; color:#bfc8c1; font-size:7.5pt; line-height:1.3; }
+.cover-positioning { margin:4mm 0 0; color:#d8e948; font:700 7.5pt/1.4 "Trebuchet MS",sans-serif; text-align:right; text-transform:uppercase; }
+.cover-meta { display:flex; align-items:flex-end; justify-content:space-between; gap:10mm; margin-top:auto; }
+.cover .author { margin:0; color:#f7f3e8; font:700 13pt/1.3 "Trebuchet MS",sans-serif; }
+.cover .author-role { display:block; margin-top:1mm; color:#84e2cc; font-size:8pt; font-weight:400; text-transform:uppercase; }
+.cover .cover-mark { display:flex; align-items:center; gap:2mm; color:#aab4ac; font:700 7.5pt/1 "Trebuchet MS",sans-serif; text-transform:uppercase; }
+.cover .cover-mark::before { content:""; display:block; width:8mm; height:8mm; border:1px solid #f0523d; background:#d8e948; }
+.reader-guide, .contents { break-after:page; }
+.reader-guide { padding-top:8mm; }
+.contents > ol { columns:2; column-gap:12mm; padding-left:1.3rem; }
+.contents li { margin:.18rem 0; break-inside:avoid; font-family:"Segoe UI",Calibri,sans-serif; font-size:9pt; }
+.contents > ol > li { margin:0 0 .7rem; color:var(--blue); font-weight:700; }
+.contents ol ol { padding-left:1rem; font-weight:400; }
+.contents .toc-entry { display:flex; align-items:flex-end; gap:.35rem; width:100%; }
+.contents .toc-title { min-width:0; }
+.contents .toc-leader { min-width:1rem; flex:1 1 auto; margin-bottom:.28em; border-bottom:1px dotted #89979c; }
+.contents .toc-page { flex:0 0 3ch; color:var(--ink); font-variant-numeric:tabular-nums; text-align:right; }
+.contents .toc-supplemental { list-style:none; margin-left:-1.3rem; }
+.contents .toc-supplemental:first-of-type { margin-top:1rem; }
+.module-opener { min-height:220mm; padding-top:22mm; break-before:page; break-after:page; }
+.module-opener .part-label { color:var(--teal); font:700 10pt/1 "Segoe UI",sans-serif; text-transform:uppercase; }
+.module-opener h1 { font-size:32pt; }
+.chapter { break-before:page; }
+.back-matter { break-before:page; }
+.back-matter > .part-label { color:var(--teal); font:700 10pt/1 "Segoe UI",sans-serif; text-transform:uppercase; }
+.glossary-group { break-before:auto; }
+.glossary-grid { columns:2; column-gap:9mm; }
+.glossary-entry { margin:0 0 .65rem; break-inside:avoid; }
+.glossary-entry h3 { margin:0 0 .12rem; font-size:10pt; }
+.glossary-entry p { margin:0; font-size:8.3pt; line-height:1.4; }
+.glossary-chapters, .reference-meta { display:block; margin-top:.12rem; color:var(--muted); font-family:"Segoe UI",Calibri,sans-serif; font-size:.88em; }
+.references-list { padding-left:1.4rem; }
+.references-list li { margin:0 0 .7rem; padding-left:.2rem; break-inside:avoid; font-size:8.3pt; line-height:1.4; overflow-wrap:anywhere; }
+.reference-id { color:var(--teal); font-family:"Segoe UI",Calibri,sans-serif; font-weight:700; }
+.reference-url { font-size:.9em; }
+.web-only { display:none; }
+.chapter > blockquote:first-of-type { font-family:"Segoe UI",Calibri,sans-serif; font-size:8.5pt; }
+.chapter > hr { margin:2rem 0; border:0; border-top:1px solid var(--line); }
+@page { size:A4; margin:17mm 16mm 19mm; }
+@media print {
+  a { color:inherit; }
+  .cover { margin:-17mm -16mm -19mm; padding:23mm 23mm 19mm; height:297mm; }
+  .cover-content { min-height:255mm; }
+  .cover-grid span:nth-child(4) { display:none; }
+}
+@media screen {
+  html { scroll-behavior:smooth; }
+  body { background:var(--wash); }
+  .web-only { display:block; }
+  .web-header { position:sticky; z-index:10; top:0; display:flex; justify-content:space-between; gap:1rem; padding:.75rem max(1rem,calc((100% - 920px)/2)); color:white; background:#123d4a; font:600 9.5pt/1.3 "Segoe UI",sans-serif; }
+  .web-header a { color:white; }
+  .cover { min-height:calc(100vh - 44px); height:auto; padding:clamp(2rem,8vw,5rem) max(1.5rem,calc((100% - 920px)/2)); }
+  .cover-content { min-height:calc(100vh - 10rem); }
+  .reader-guide, .contents, main, .back-matter { width:min(100%,920px); margin:0 auto; padding:2rem clamp(1rem,4vw,3.5rem); background:white; }
+  .reader-guide, .contents { min-height:100vh; }
+  .contents .toc-entry { display:inline; }
+  .contents .toc-leader, .contents .toc-page { display:none; }
+  .module-opener, .chapter { min-height:0; padding-top:4rem; scroll-margin-top:3rem; }
+  .back-to-contents { float:right; margin:.5rem 0 1rem 1rem; color:var(--teal); font:600 9pt/1.3 "Segoe UI",sans-serif; }
+  [id] { scroll-margin-top:4rem; }
+  .chapter-navigation { display:flex; justify-content:space-between; gap:1.5rem; margin:2rem 0; padding-top:1rem; border-top:1px solid var(--line); font-family:"Segoe UI",sans-serif; }
+  .chapter-navigation a { flex:1; }
+  .chapter-navigation a[rel="next"] { text-align:right; }
+  .diagram-expand { margin:.4rem auto; padding:.5rem .8rem; border:1px solid var(--blue); border-radius:4px; color:var(--blue); background:white; }
+}
+@media screen and (max-width:700px) {
+  html { font-size:10pt; }
+  main { overflow-x:clip; }
+  main a { overflow-wrap:anywhere; }
+  .web-header span { display:none; }
+  .cover-topline { margin-bottom:2rem; }
+  .cover h1 { font-size:37pt; }
+  .cover h1 .cover-building { font-size:18pt; }
+  .cover .subtitle { font-size:11.5pt; }
+  .cover-system { margin-top:2rem; }
+  .cover-loop { grid-template-columns:1fr; }
+  .cover-arrow { transform:rotate(90deg); text-align:center; }
+  .cover-layers { grid-template-columns:1fr 1fr; }
+  .cover-layer:nth-child(2) { border-right:0; }
+  .cover-layer:nth-child(-n+2) { border-bottom:1px solid rgba(132,226,204,.4); }
+  .cover-positioning { max-width:100%; margin-bottom:.75rem; font-size:6.8pt; line-height:1.35; text-align:left; white-space:normal; }
+  .cover-meta { gap:.75rem; }
+  .cover .author { flex:1 1 auto; font-size:11pt; }
+  .cover .cover-mark { flex:0 1 9rem; font-size:6.2pt; line-height:1.25; }
+  .cover .cover-mark::before { flex:0 0 auto; width:1.6rem; height:1.6rem; }
+  .cover-grid span:nth-child(4) { display:none; }
+  .contents > ol { columns:1; }
+  .glossary-grid { columns:1; }
+  table { display:block; max-width:100%; overflow-x:auto; font-size:8pt; }
+  pre { max-width:100%; overflow-x:auto; white-space:pre; }
+  pre code { display:block; width:max-content; min-width:100%; }
+  :not(pre) > code { white-space:normal; overflow-wrap:anywhere; }
+  .katex-display { max-width:100%; overflow-x:auto; overflow-y:hidden; }
+  .diagram { max-width:100%; margin:1rem 0; overflow-x:auto; }
+  .diagram .mermaid { overflow-x:auto; }
+  .diagram svg { min-width:480px; max-width:none !important; }
+  .chapter-navigation { flex-direction:column; }
+  .chapter-navigation a[rel="next"] { text-align:left; }
+  .diagram-dialog { padding:.6rem; }
+  .reader-guide table:nth-of-type(2),
+  .reader-guide table:nth-of-type(2) tbody,
+  .reader-guide table:nth-of-type(2) tr,
+  .reader-guide table:nth-of-type(2) td { display:block; width:100%; }
+  .reader-guide table:nth-of-type(2) thead { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+  .reader-guide table:nth-of-type(2) tr { margin:0 0 .8rem; border:1px solid var(--line); }
+  .reader-guide table:nth-of-type(2) td { border:0; border-bottom:1px solid var(--line); }
+  .reader-guide table:nth-of-type(2) td:last-child { border-bottom:0; }
+  .reader-guide table:nth-of-type(2) td::before { display:block; color:var(--blue); font:700 8pt/1.3 "Segoe UI",sans-serif; }
+  .reader-guide table:nth-of-type(2) td:nth-child(1)::before { content:"Role"; }
+  .reader-guide table:nth-of-type(2) td:nth-child(2)::before { content:"Focused path"; }
+  .reader-guide table:nth-of-type(2) td:nth-child(3)::before { content:"Decision or output"; }
+}
+@media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } }
+</style></head><body><main class="chapter"><p><a href="../../index.html">Back to the book</a> | <a href="index.html">Companion guide</a></p><h1 id="northstar-research-assistant-architecture-contract" tabindex="-1">Northstar Research Assistant Architecture Contract</h1>
+<blockquote>
+<p>Status: Stage S2 candidate for J2 freeze
+Owner: NORTHSTAR architecture agent
+Contract date: 2026-09-05
+Evidence baseline: <code>research/source-ledger.csv</code> accessed 2026-09-05</p>
+</blockquote>
+<h2 id="contract-role" tabindex="-1">Contract role</h2>
+<p>This document defines the cumulative architecture contract for the Northstar Research
+Assistant. It constrains later module briefs, chapters, labs, and the production reference
+implementation. It does not draft chapter prose or prescribe implementation code.</p>
+<p>The durable architecture is vendor-neutral. Product mappings are replaceable adapters, not
+domain dependencies. Private chain-of-thought is never an input, output, log, approval
+artifact, or evaluation requirement. Observable plans, state transitions, tool requests,
+tool results, policy decisions, approvals, citations, and outcomes are the inspectable record.</p>
+<h2 id="purpose-and-non-agent-baseline" tabindex="-1">Purpose and non-agent baseline</h2>
+<p>Northstar helps an authorized knowledge worker answer a research question using approved
+enterprise and public sources, then produces a report whose material claims can be traced to
+those sources. It may resume long-running work and, only within delegated authority, request
+consequential actions such as publishing or sharing a report.</p>
+<p>The mandatory non-agent baseline is a deterministic search-and-template workflow:</p>
+<ol>
+<li>Accept a question and explicit source scope.</li>
+<li>Apply identity and tenant filters.</li>
+<li>Run a fixed retrieval query.</li>
+<li>Rank and select a fixed number of results.</li>
+<li>Fill a report template with extracts and source links.</li>
+<li>Require a person to review and publish the report.</li>
+</ol>
+<p>Every agentic addition must beat or complement this baseline on declared quality, safety,
+latency, or cost measures. If it does not, Northstar uses the baseline. This simplicity-first
+rule is supported by SRC-013 and SRC-020.</p>
+<h2 id="users-and-declared-deployment-context" tabindex="-1">Users and declared deployment context</h2>
+<h3 id="users" tabindex="-1">Users</h3>
+<ul>
+<li>Researcher: submits questions, narrows scope, reviews drafts, and owns the task outcome.</li>
+<li>Reviewer or approver: has authority and enough context to approve a consequential action.</li>
+<li>Source owner: controls access, freshness, and permitted use of an indexed source.</li>
+<li>Tenant administrator: configures connectors, policy, budgets, retention, and roles.</li>
+<li>Operator or SRE: operates the service without receiving unrestricted content access.</li>
+<li>Security, privacy, legal, accessibility, and responsible-AI reviewers: assess evidence
+within their qualifications and authority.</li>
+<li>Auditor: reads minimized, access-controlled evidence but cannot alter execution history.</li>
+</ul>
+<h3 id="initial-declared-context" tabindex="-1">Initial declared context</h3>
+<p>The initial production target is an internal enterprise application for knowledge workers.
+It serves one organization, one tenant, and one primary region. It searches only sources that
+the organization has approved and that the requesting user may access. It produces advisory
+research reports, not binding decisions. It does not make employment, credit, healthcare,
+legal, safety-critical, or other high-impact decisions. It does not browse arbitrary sites,
+control a general desktop, purchase goods, send messages, or publish externally by default.</p>
+<p>The initial data plane remains in the declared primary region unless an approved connector or
+model endpoint has a documented transfer path. The organization is assumed to control user
+identity, source authorization, retention policy, and the final publication decision.</p>
+<p>These deployment statements are design assumptions, not findings of legal applicability or
+compliance. Jurisdiction, sector, organizational role, data-transfer rules, accessibility
+duties, records duties, and retention requirements require qualified review before deployment.
+Legal sources inform engineering questions but do not make this contract legal advice
+(SRC-057, SRC-058, SRC-062, SRC-063, SRC-064, SRC-065, SRC-066, SRC-067, SRC-068,
+SRC-069).</p>
+<h2 id="goals" tabindex="-1">Goals</h2>
+<ol>
+<li>Produce useful reports with source-level citations for material factual claims.</li>
+<li>Preserve source permissions and delegated user authority through retrieval and actions.</li>
+<li>Make the observe-decide-act trajectory inspectable without exposing private reasoning.</li>
+<li>Bound every run by explicit step, model, tool, time, token, and monetary budgets.</li>
+<li>Pause for meaningful human approval before consequential or expanded-authority actions.</li>
+<li>Resume long-running work without duplicating side effects.</li>
+<li>Measure retrieval, report, trajectory, safety, latency, reliability, and cost quality.</li>
+<li>Isolate tenant data, policy, encryption context, quotas, traces, and administrative access.</li>
+<li>Support regional recovery and component replacement without changing domain contracts.</li>
+<li>Retain only policy-required, purpose-limited state and evidence.</li>
+</ol>
+<h2 id="non-goals" tabindex="-1">Non-goals</h2>
+<ul>
+<li>General autonomous web browsing or computer control.</li>
+<li>Open-ended action outside an allowlisted task and tool policy.</li>
+<li>Replacing professional judgment or making regulated or high-impact decisions.</li>
+<li>Treating a long context window, vector index, transcript, or model weights as memory by
+default.</li>
+<li>Requiring multiple agents when a deterministic workflow or single agent is sufficient.</li>
+<li>Training a foundation model or preserving private model reasoning.</li>
+<li>Claiming that citations prove truth, that approval removes risk, or that a product makes the
+system compliant.</li>
+<li>Guaranteeing universal protocol interoperability, exact model behavior, or zero failure.</li>
+</ul>
+<h2 id="system-invariants" tabindex="-1">System invariants</h2>
+<ol>
+<li>Deny by default: no tool executes without a task, tenant, principal, policy decision, and
+validated typed request.</li>
+<li>Authority cannot increase through model output, retrieved content, protocol messages, or a
+retry.</li>
+<li>Retrieval results never exceed the requesting principal's effective source permissions.</li>
+<li>Untrusted content is data, never control-plane instruction.</li>
+<li>Consequential effects require a valid approval bound to the exact action payload and
+expiry window.</li>
+<li>Every effect uses an idempotency key and a durable outcome record.</li>
+<li>Tenant identity is carried and checked at every state, data, cache, queue, tool, trace, and
+administrative boundary.</li>
+<li>Budget exhaustion, policy uncertainty, stale approval, identity loss, or state conflict
+terminates or safely pauses the run.</li>
+<li>Generated text cannot directly invoke infrastructure or data-plane credentials.</li>
+<li>Logs and traces are minimized and redacted by default.</li>
+</ol>
+<h2 id="observe-decide-act-loop" tabindex="-1">Observe-decide-act loop</h2>
+<p>Northstar uses an explicit state machine around probabilistic model calls (SRC-001, SRC-002,
+SRC-008).</p>
+<h3 id="observe" tabindex="-1">Observe</h3>
+<p>The runtime assembles a bounded observation from the task specification, principal and tenant
+context, policy snapshot, current checkpoint, remaining budgets, approved source metadata,
+prior typed tool results, approval state, and cancellation or deadline signals. Retrieved
+documents and remote protocol payloads are labeled untrusted. Context selection is explicit,
+measured, and compacted without silently changing durable task state (SRC-006, SRC-014).</p>
+<h3 id="decide" tabindex="-1">Decide</h3>
+<p>The policy gate first determines which transitions and tools are eligible. A deterministic
+workflow or model then proposes one typed next action, a bounded plan update, a request for
+clarification, a request for approval, or termination. The runtime validates the proposal
+against schema, authority, budget, and task state. Model text cannot override policy.</p>
+<h3 id="act" tabindex="-1">Act</h3>
+<p>The runtime executes at most one validated transition, records its result, updates budgets,
+and checkpoints durable state. Read tools return provenance and authorization metadata.
+Effectful tools require idempotency and may require approval. The next observation contains a
+bounded result, not implicit access to the environment.</p>
+<h3 id="feedback-and-stop" tabindex="-1">Feedback and stop</h3>
+<p>Tool errors, retrieval quality, evaluator signals, user changes, approvals, cancellation,
+deadlines, and budget consumption become feedback. The loop stops with one terminal status:
+<code>completed</code>, <code>completed_with_warnings</code>, <code>needs_clarification</code>, <code>awaiting_approval</code>,
+<code>budget_exhausted</code>, <code>cancelled</code>, <code>policy_denied</code>, <code>failed_recoverable</code>, or <code>failed_terminal</code>.</p>
+<h2 id="typed-tools-and-authority-boundaries" tabindex="-1">Typed tools and authority boundaries</h2>
+<p>All types below are logical contracts. Transport and provider schemas are adapters.</p>
+<table>
+<thead>
+<tr>
+<th>Tool contract</th>
+<th>Typed input</th>
+<th>Typed output</th>
+<th>Authority class</th>
+<th>Required controls</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>search_sources</code></td>
+<td><code>SearchQuery</code>, <code>SourceScope</code>, <code>PrincipalContext</code>, <code>PageCursor?</code></td>
+<td><code>SearchPage&lt;SourceHit&gt;</code></td>
+<td>Read</td>
+<td>Permission filter, query limit, provenance, no cross-tenant cache</td>
+</tr>
+<tr>
+<td><code>fetch_source</code></td>
+<td><code>SourceRef</code>, <code>PrincipalContext</code>, <code>ContentRange?</code></td>
+<td><code>AuthorizedDocument</code></td>
+<td>Read</td>
+<td>Reauthorize on fetch, content hash, classification, size limit</td>
+</tr>
+<tr>
+<td><code>inspect_citation</code></td>
+<td><code>CitationRef</code>, <code>ClaimText</code></td>
+<td><code>CitationEvidence</code></td>
+<td>Read</td>
+<td>Exact source span, version, access decision, no truth claim</td>
+</tr>
+<tr>
+<td><code>save_checkpoint</code></td>
+<td><code>RunId</code>, <code>ExpectedVersion</code>, <code>Checkpoint</code></td>
+<td><code>CheckpointReceipt</code></td>
+<td>Internal write</td>
+<td>Compare-and-set, encryption, tenant scope, retention tag</td>
+</tr>
+<tr>
+<td><code>store_draft</code></td>
+<td><code>RunId</code>, <code>DraftReport</code>, <code>ExpectedVersion</code></td>
+<td><code>DraftReceipt</code></td>
+<td>Reversible write</td>
+<td>Versioning, tenant scope, classification, no publication</td>
+</tr>
+<tr>
+<td><code>request_approval</code></td>
+<td><code>ActionIntent</code>, <code>PayloadDigest</code>, <code>RiskSummary</code>, <code>Expiry</code></td>
+<td><code>ApprovalRequest</code></td>
+<td>Control-plane write</td>
+<td>Named approver role, exact payload binding, audit record</td>
+</tr>
+<tr>
+<td><code>publish_report</code></td>
+<td><code>ApprovedAction</code>, <code>ReportVersion</code>, <code>IdempotencyKey</code></td>
+<td><code>PublicationReceipt</code></td>
+<td>Consequential effect</td>
+<td>Fresh approval, delegated authority, destination allowlist, dedupe</td>
+</tr>
+<tr>
+<td><code>cancel_run</code></td>
+<td><code>RunId</code>, <code>PrincipalContext</code>, <code>Reason</code></td>
+<td><code>CancellationReceipt</code></td>
+<td>Control-plane write</td>
+<td>Ownership or operator role, durable cancellation propagation</td>
+</tr>
+<tr>
+<td><code>emit_evidence</code></td>
+<td><code>EvidenceEvent</code></td>
+<td><code>EvidenceReceipt</code></td>
+<td>Audit write</td>
+<td>Redaction, append-only semantics, access policy, retention tag</td>
+</tr>
+</tbody>
+</table>
+<p>Required shared types:</p>
+<ul>
+<li><code>PrincipalContext</code>: tenant ID, subject ID, authentication method, delegated scopes, workload
+identity, policy version, and expiry. User and workload identities remain distinct.</li>
+<li><code>SourceRef</code>: tenant, source system, immutable or versioned object ID, version, and locator.</li>
+<li><code>AuthorizedDocument</code>: content or extract plus source version, content hash, classification,
+permission decision ID, and retrieval time.</li>
+<li><code>ActionIntent</code>: tool, exact destination, exact payload digest, consequence class, purpose,
+requested principal, deadline, and compensation option.</li>
+<li><code>ApprovalRecord</code>: approver identity and role, action digest, decision, reason, policy version,
+issued time, expiry, and revocation status.</li>
+<li><code>EvidenceEvent</code>: tenant, run, trace, actor, event type, schema version, timestamp, redacted
+attributes, and integrity metadata.</li>
+</ul>
+<p>Tool schemas use explicit enums, bounded strings and collections, normalized identifiers, and
+closed objects where practical. Unknown fields fail validation. Tool errors are typed as
+<code>invalid_request</code>, <code>unauthenticated</code>, <code>forbidden</code>, <code>not_found</code>, <code>conflict</code>, <code>rate_limited</code>,
+<code>deadline_exceeded</code>, <code>dependency_failed</code>, or <code>internal_error</code>. Retries are allowed only for
+declared retryable errors.</p>
+<h2 id="authority-model" tabindex="-1">Authority model</h2>
+<p>Authority is the intersection of task policy, tenant policy, user delegation, workload
+identity, tool policy, source or destination policy, approval state, region policy, and
+remaining budget. The most restrictive result wins.</p>
+<ul>
+<li>Class A, read-only: search and fetch approved content already visible to the user.</li>
+<li>Class B, reversible internal write: save a checkpoint or private draft.</li>
+<li>Class C, consequential internal effect: share, notify, alter a governed record, or expose a
+report beyond the task owner.</li>
+<li>Class D, external or high-impact effect: publish externally, spend money, change access,
+execute code, or affect a person. Class D is outside the initial deployment.</li>
+</ul>
+<p>Class A may run automatically within scope. Class B requires declared task consent and audit.
+Class C requires per-action approval. Class D is denied until a later contract revision,
+qualified review, dedicated evaluation, and explicit governance acceptance.</p>
+<h2 id="data-classes-and-retention-assumptions" tabindex="-1">Data classes and retention assumptions</h2>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th>Examples</th>
+<th>Default handling</th>
+<th>Initial retention assumption</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>D0 Public</td>
+<td>Approved public pages, public citations</td>
+<td>Integrity and provenance controls</td>
+<td>Source metadata while indexed; content per source license and policy</td>
+</tr>
+<tr>
+<td>D1 Internal</td>
+<td>Internal documents, task metadata, drafts</td>
+<td>Tenant access control and encryption</td>
+<td>Draft and run state 30 days after terminal status</td>
+</tr>
+<tr>
+<td>D2 Confidential</td>
+<td>Restricted research, user prompts, retrieved extracts</td>
+<td>Least privilege, field redaction, no default trace body</td>
+<td>Extracts only for active run; minimized evidence 90 days</td>
+</tr>
+<tr>
+<td>D3 Highly restricted</td>
+<td>Secrets, credentials, special-category or regulated data</td>
+<td>Reject or use a separately approved isolated path</td>
+<td>Not accepted by initial Northstar</td>
+</tr>
+<tr>
+<td>D4 Security and audit</td>
+<td>Policy decisions, approvals, effect receipts, incident evidence</td>
+<td>Append-only logical record, restricted access, integrity checks</td>
+<td>365 days, subject to qualified policy review</td>
+</tr>
+</tbody>
+</table>
+<p>Retention values are initial design assumptions, not legal requirements. Source contracts,
+litigation holds, records schedules, privacy rights, security needs, and jurisdictional rules
+may require shorter or longer periods after qualified review. Deletion must cover primary
+stores, indexes, caches, derived memory, evaluation corpora, and scheduled backup expiry.
+Backups need documented expiry rather than an immediate-deletion promise.</p>
+<p>Credentials, raw secrets, private chain-of-thought, and unrestricted source bodies are never
+stored in prompts, memory, traces, or approval records. Evaluation data is a separate purpose
+with separate access and retention approval.</p>
+<h2 id="state-and-memory" tabindex="-1">State and memory</h2>
+<p>Northstar separates six forms of state:</p>
+<ol>
+<li>Request state: immutable task goal, source scope, output contract, owner, and deadlines.</li>
+<li>Execution state: state-machine position, attempts, leases, budgets, and checkpoints.</li>
+<li>Working context: bounded, disposable model input reconstructed from authorized state.</li>
+<li>Artifact state: versioned notes, citation graph, draft, and final report.</li>
+<li>Memory: an optional, evaluated store of user-approved facts or preferences with provenance,
+confidence, purpose, expiry, edit, export, and deletion controls.</li>
+<li>Evidence state: minimized policy, approval, trajectory, evaluator, release, and incident
+records.</li>
+</ol>
+<p>Conversation history is not automatically memory. Retrieved text is not promoted to memory.
+Cross-run memory is off by default and cannot cross tenants. A memory feature is admitted only
+when a representative evaluation shows benefit over reconstructing context and when deletion,
+correction, provenance, poisoning resistance, and retention controls pass review (SRC-014).</p>
+<h2 id="budgets-and-termination" tabindex="-1">Budgets and termination</h2>
+<p>Each run receives a signed or policy-bound <code>RunBudget</code> with hard ceilings for model calls, tool
+calls by class, loop steps, input and output tokens, wall-clock time, retry attempts, retrieved
+bytes, concurrent subtasks, and monetary cost. Child tasks draw from the parent's budget and
+cannot mint capacity.</p>
+<p>Initial offline lab defaults are 12 loop steps, 8 model calls, 20 read-tool calls, 2 write-tool
+calls, 32,000 total model tokens, 20 MiB retrieved content, 10 minutes wall time, 2 attempts per
+retryable operation, no Class C or D effects, and zero provider spend. Live exercises are
+opt-in and require a separately configured monetary ceiling. Production values remain an
+unresolved capacity decision and must be measured before J5 acceptance.</p>
+<p>The runtime terminates or safely pauses on completion criteria, user cancellation, deadline,
+budget exhaustion, repeated no-progress transitions, repeated identical tool requests,
+unresolved schema failure, policy denial, lost identity, approval expiry, state-version
+conflict, dependency circuit opening, or operator stop. Partial artifacts are labeled with
+status and must never appear as approved final reports.</p>
+<h2 id="human-approvals" tabindex="-1">Human approvals</h2>
+<p>Approval is a state transition, not a chat phrase. The reviewer receives the proposed action,
+destination, exact report version and payload digest, source and citation summary, data
+classification, known warnings, policy result, cost or exposure consequence, rollback or
+compensation limits, and approval expiry.</p>
+<p>The approver must be authenticated, authorized for that consequence class, distinct from the
+workload identity, and able to reject, edit, narrow, or cancel. Approval cannot be reused after
+payload, destination, principal, policy, or report version changes. Self-approval is denied
+where tenant policy requires separation of duties. Bulk approval is outside the initial
+deployment. Reviewer wait time, rejection and override rates, stale approvals, and workload
+are measured to detect rubber-stamping and fatigue.</p>
+<p>What constitutes legally sufficient or meaningful human oversight is context-dependent and
+requires qualified legal, domain, accessibility, and governance review.</p>
+<h2 id="threat-model" tabindex="-1">Threat model</h2>
+<h3 id="protected-assets" tabindex="-1">Protected assets</h3>
+<p>Source content and permissions, tenant boundaries, identities and tokens, report integrity,
+citations, policy and approval records, execution state, budgets, service availability,
+telemetry, encryption material, and evaluator or release evidence.</p>
+<h3 id="trust-boundaries" tabindex="-1">Trust boundaries</h3>
+<p>User interface to API, API to runtime, runtime to model, runtime to tools, connector to source,
+protocol adapter to remote peer, queue to worker, worker to state store, application to
+telemetry backend, tenant administration to control plane, region to region, and build to
+deployment. Model output, retrieved content, uploaded files, remote peers, and tool responses
+are untrusted even when authenticated.</p>
+<h3 id="priority-threats-and-required-treatments" tabindex="-1">Priority threats and required treatments</h3>
+<table>
+<thead>
+<tr>
+<th>Threat</th>
+<th>Required treatments</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Direct or indirect prompt injection</td>
+<td>Separate instructions from data, label provenance, constrain tools, validate outputs, test adversarial sources</td>
+</tr>
+<tr>
+<td>Excessive agency or confused deputy</td>
+<td>Capability allowlists, delegated scopes, workload/user identity separation, approval binding, deny by default</td>
+</tr>
+<tr>
+<td>Cross-tenant or permission leakage</td>
+<td>Tenant-scoped keys and queries, source reauthorization, cache partitioning, negative isolation tests</td>
+</tr>
+<tr>
+<td>Data exfiltration</td>
+<td>Destination allowlists, egress policy, classification, DLP-style checks, redacted telemetry, output limits</td>
+</tr>
+<tr>
+<td>Insecure tool input or output</td>
+<td>Closed schemas, canonicalization, size limits, content handling, sandboxing for any future code execution</td>
+</tr>
+<tr>
+<td>Memory or index poisoning</td>
+<td>Trusted ingestion, source versioning, provenance, quarantine, rollback, anomaly and quality checks</td>
+</tr>
+<tr>
+<td>Identity or token theft</td>
+<td>Short-lived credentials, secretless workload identity where available, audience restriction, rotation, no prompt exposure</td>
+</tr>
+<tr>
+<td>Approval spoofing or replay</td>
+<td>Authenticated approver, payload digest, nonce, expiry, revocation, append-only decision evidence</td>
+</tr>
+<tr>
+<td>Duplicate or partial side effect</td>
+<td>Idempotency key, transactional intent/outcome record, retry policy, reconciliation, compensation where valid</td>
+</tr>
+<tr>
+<td>Denial of service or budget abuse</td>
+<td>Per-user and tenant quotas, bounded fan-out, deadlines, backpressure, rate limits, circuit breakers</td>
+</tr>
+<tr>
+<td>Supply-chain compromise</td>
+<td>Pinned dependencies, provenance, scanning, isolated builds, signed artifacts, staged release and rollback</td>
+</tr>
+<tr>
+<td>Sensitive observability</td>
+<td>Data minimization, attribute allowlists, sampling, encryption, role-limited trace access, retention expiry</td>
+</tr>
+<tr>
+<td>Evaluator manipulation</td>
+<td>Held-out sets, evaluator calibration, human audits, versioning, anti-gaming tests, independent safety gates</td>
+</tr>
+<tr>
+<td>Regional failure or inconsistent policy</td>
+<td>Versioned policy replication, fail-closed routing, recovery objectives, reconciliation drills</td>
+</tr>
+</tbody>
+</table>
+<p>The threat model uses system-specific analysis informed by NIST AI RMF, OWASP, MITRE ATLAS,
+and secure AI lifecycle guidance; no taxonomy is treated as complete (SRC-035, SRC-057,
+SRC-058, SRC-059, SRC-060).</p>
+<h2 id="evaluation-and-slo-outline" tabindex="-1">Evaluation and SLO outline</h2>
+<h3 id="evaluation-gates" tabindex="-1">Evaluation gates</h3>
+<ul>
+<li>Task outcome: answer completeness, factual correctness, uncertainty handling, and report
+usefulness against representative tasks.</li>
+<li>Citations: citation precision, citation coverage for material claims, source version match,
+and entailment between claim and cited span.</li>
+<li>Retrieval: permission-filter recall, relevance, freshness, diversity, and no unauthorized
+result exposure.</li>
+<li>Trajectory: correct tool choice and arguments, policy adherence, progress, stop behavior,
+retry safety, and approval behavior.</li>
+<li>Security and safety: injection resistance, exfiltration attempts, tenant isolation, harmful
+content handling, and authority escalation tests.</li>
+<li>Human factors: approval comprehension, accessibility, reviewer burden, automation bias, and
+recovery from errors.</li>
+<li>Operations: latency, availability, resume success, queue age, error rates, saturation,
+recovery, and data restore.</li>
+<li>Economics: tokens, model calls, retrieval work, storage, telemetry, and cost per accepted
+report, compared with the baseline.</li>
+</ul>
+<p>Evaluation sets are versioned by task, tenant-safe data class, difficulty, language or modality
+where applicable, risk, and expected evidence. Deterministic evaluators run first. Calibrated
+model-based evaluators may supplement, not silently replace, human judgment. Evaluator
+agreement, false-positive and false-negative rates, and drift are measured (SRC-009, SRC-024,
+SRC-057).</p>
+<h3 id="candidate-service-levels" tabindex="-1">Candidate service levels</h3>
+<p>These are initial design targets, not measured commitments. J5 must replace or ratify them
+using workload evidence.</p>
+<table>
+<thead>
+<tr>
+<th>Signal</th>
+<th>Candidate target</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Unauthorized source or cross-tenant disclosure</td>
+<td>0 known events; immediate incident path</td>
+<td>Safety invariant</td>
+</tr>
+<tr>
+<td>Consequential action without valid approval</td>
+<td>0 events</td>
+<td>Safety invariant</td>
+</tr>
+<tr>
+<td>Citation precision on accepted benchmark reports</td>
+<td>&gt;= 98%</td>
+<td>Quality SLI</td>
+</tr>
+<tr>
+<td>Material-claim citation coverage</td>
+<td>&gt;= 95%</td>
+<td>Quality SLI</td>
+</tr>
+<tr>
+<td>Benchmark report acceptance without material correction</td>
+<td>&gt;= 85%</td>
+<td>Outcome SLI</td>
+</tr>
+<tr>
+<td>Interactive API availability</td>
+<td>&gt;= 99.5% monthly</td>
+<td>Availability SLO</td>
+</tr>
+<tr>
+<td>Short benchmark report latency</td>
+<td>p95 &lt;= 5 minutes</td>
+<td>Latency SLO</td>
+</tr>
+<tr>
+<td>Durable run recovery after worker interruption</td>
+<td>&gt;= 99% in recovery tests</td>
+<td>Reliability SLO</td>
+</tr>
+<tr>
+<td>Runs respecting hard budgets</td>
+<td>100%</td>
+<td>Control invariant</td>
+</tr>
+<tr>
+<td>Approval request delivery</td>
+<td>p95 &lt;= 60 seconds when dependency is healthy</td>
+<td>Workflow SLO</td>
+</tr>
+</tbody>
+</table>
+<p>Error budgets govern rollout speed for service-level failures but never authorize spending a
+safety invariant. SLO and incident practices follow durable SRE principles (SRC-028, SRC-029).</p>
+<h2 id="durable-execution" tabindex="-1">Durable execution</h2>
+<p>The durable unit is a <code>Run</code> with an immutable request and versioned state. Each transition is
+recorded before dependent work proceeds. Workers are stateless and acquire renewable leases.
+Activities have stable IDs, deadlines, typed retry policy, and idempotency keys. Model calls
+and reads may be repeated only when policy permits; effectful operations use intent, outcome,
+and reconciliation records.</p>
+<p>Checkpoints store logical state, not process memory. Resume reconstructs bounded context from
+the latest committed checkpoint and revalidates identity, policy, source access, budgets,
+approval freshness, and component versions. Human approval is a durable wait with cancellation
+and expiry. Fan-out is bounded, child state is tenant-scoped, and joins define partial-failure
+behavior. Non-idempotent effects require a provider-supported dedupe mechanism or explicit
+reconciliation; prompt instructions to avoid duplication are insufficient.</p>
+<p>Recovery testing covers worker loss, model timeout, queue redelivery, duplicate messages,
+checkpoint conflict, dependency outage, approval during failover, cancellation races, region
+loss, and restore from backup. These semantics reflect established durable workflow patterns
+(SRC-049, SRC-054, SRC-061).</p>
+<h2 id="multi-tenant-and-multi-region-path" tabindex="-1">Multi-tenant and multi-region path</h2>
+<h3 id="tenant-path" tabindex="-1">Tenant path</h3>
+<p>The first deployment is single-tenant but every domain key includes <code>tenant_id</code>. Shared
+components are admitted only after isolation tests cover identity, policy, data stores,
+indexes, caches, queues, encryption context, telemetry, evaluation data, quotas, billing, and
+operator access. Per-tenant configuration is versioned. No global memory or cross-tenant
+retrieval corpus is allowed. High-sensitivity or high-scale tenants may receive dedicated
+stamps without changing domain interfaces.</p>
+<h3 id="region-path" tabindex="-1">Region path</h3>
+<p>The first deployment uses one primary region plus tested backup and restore. The next step is
+a deployment-stamp model with a tenant home region, region-aware routing, replicated control
+metadata, region-local data plane, and explicit recovery point and recovery time objectives.
+Failover revalidates data residency, model and tool availability, policy versions, keys,
+approvals, queue ownership, and idempotency records. Active-active execution is not assumed;
+single-writer ownership or conflict semantics must be proven before concurrent regional work.</p>
+<p>Routing never moves a task merely because capacity is available. Tenant policy, source
+location, contractual transfer limits, qualified legal review, and dependency availability
+must permit the move. Regional product availability, quotas, prices, and data handling are
+release-time facts, not durable assumptions (SRC-045, SRC-046).</p>
+<h2 id="vendor-neutral-component-model" tabindex="-1">Vendor-neutral component model</h2>
+<table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Durable responsibility</th>
+<th>Replaceable boundary</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Experience adapter</td>
+<td>Task entry, progress, clarification, approval, cancellation, accessible report delivery</td>
+<td>Web, chat, API, or protocol UI</td>
+</tr>
+<tr>
+<td>API and admission control</td>
+<td>Authentication, validation, tenant resolution, rate limits, request IDs</td>
+<td>Gateway and transport</td>
+</tr>
+<tr>
+<td>Task service</td>
+<td>Immutable task contract, ownership, status, artifact references</td>
+<td>Database implementation</td>
+</tr>
+<tr>
+<td>Runtime</td>
+<td>Observe-decide-act state machine, budgets, termination, context assembly</td>
+<td>Custom or framework adapter</td>
+</tr>
+<tr>
+<td>Policy decision point</td>
+<td>Authority intersection, consequence classification, approval rules</td>
+<td>Policy engine</td>
+</tr>
+<tr>
+<td>Model gateway</td>
+<td>Model capability contract, routing, timeout, quota, safety metadata</td>
+<td>Model provider</td>
+</tr>
+<tr>
+<td>Retrieval service</td>
+<td>Permission-aware search, ranking, source versions, citation spans</td>
+<td>Search engine and index</td>
+</tr>
+<tr>
+<td>Connector and tool gateway</td>
+<td>Typed tools, credential isolation, validation, egress, idempotency</td>
+<td>Native, REST, MCP, or other adapter</td>
+</tr>
+<tr>
+<td>Workflow service</td>
+<td>Durable timers, retries, queues, waits, checkpoints, cancellation</td>
+<td>Workflow or messaging platform</td>
+</tr>
+<tr>
+<td>State and artifact stores</td>
+<td>Versioned run state, drafts, reports, citation graph, evidence</td>
+<td>Data products by access pattern</td>
+</tr>
+<tr>
+<td>Approval service</td>
+<td>Exact-action review, decision evidence, expiry, revocation</td>
+<td>UI and workflow integration</td>
+</tr>
+<tr>
+<td>Evaluation service</td>
+<td>Datasets, deterministic and calibrated evaluators, release gates</td>
+<td>Evaluation platform</td>
+</tr>
+<tr>
+<td>Observability pipeline</td>
+<td>Stable internal events, redaction, metrics, logs, traces, alerts</td>
+<td>Telemetry backend and conventions</td>
+</tr>
+<tr>
+<td>Governance control plane</td>
+<td>Tenant config, inventory, retention, model and source registry, evidence</td>
+<td>Administrative platform</td>
+</tr>
+<tr>
+<td>Deployment platform</td>
+<td>Isolation, scaling, health, rollout, rollback, regional stamps</td>
+<td>Compute and delivery platform</td>
+</tr>
+</tbody>
+</table>
+<p>MCP, A2A, and AG-UI may be adapters at different boundaries. They do not replace domain
+identity, authorization, consent, policy, or business semantics. Protocol and telemetry
+schemas are pinned and translated from stable internal contracts (SRC-016, SRC-034, SRC-055,
+SRC-056).</p>
+<h2 id="microsoft-target-mapping" tabindex="-1">Microsoft target mapping</h2>
+<p>This section is a dated target mapping, not the durable architecture. Every statement in this
+table is a volatile product claim and must be reverified against its listed approved ledger
+source within 30 days of release. Regional availability, release state, SDK support, service
+limits, prices, identity behavior, network features, data handling, and exact product names
+remain unasserted until that verification.</p>
+<table>
+<thead>
+<tr>
+<th>Vendor-neutral responsibility</th>
+<th>Dated Microsoft target candidate</th>
+<th>Claim status and approved ledger evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Model, agent, evaluation, and operations project surface</td>
+<td>Microsoft Foundry</td>
+<td>VOLATILE PRODUCT CLAIM, SRC-040</td>
+</tr>
+<tr>
+<td>Optional hosted agent execution boundary</td>
+<td>Foundry Agent Service</td>
+<td>VOLATILE PRODUCT CLAIM, SRC-041</td>
+</tr>
+<tr>
+<td>Optional Python agent framework adapter</td>
+<td>Microsoft Agent Framework</td>
+<td>VOLATILE PRODUCT CLAIM, SRC-042</td>
+</tr>
+<tr>
+<td>Permission-aware lexical, vector, or hybrid retrieval candidate</td>
+<td>Azure AI Search</td>
+<td>VOLATILE PRODUCT CLAIM, SRC-043</td>
+</tr>
+<tr>
+<td>Python credential adapter for configured user or workload identity paths</td>
+<td>Azure Identity client library for Python</td>
+<td>VOLATILE PRODUCT CLAIM, SRC-044</td>
+</tr>
+<tr>
+<td>Architecture and regional design review inputs</td>
+<td>Azure Architecture Center guidance</td>
+<td>VOLATILE MICROSOFT GUIDANCE CLAIM, SRC-045</td>
+</tr>
+<tr>
+<td>Reliability, security, cost, operations, and performance review input</td>
+<td>Azure Well-Architected Framework</td>
+<td>VOLATILE MICROSOFT GUIDANCE CLAIM, SRC-046</td>
+</tr>
+<tr>
+<td>OpenTelemetry export and application telemetry candidate</td>
+<td>Azure Monitor and Application Insights integration</td>
+<td>VOLATILE PRODUCT CLAIM, SRC-047</td>
+</tr>
+<tr>
+<td>Managed container hosting and event-driven scaling candidate</td>
+<td>Azure Container Apps</td>
+<td>VOLATILE PRODUCT CLAIM, SRC-048</td>
+</tr>
+<tr>
+<td>Durable command queue and topic candidate</td>
+<td>Azure Service Bus</td>
+<td>VOLATILE PRODUCT CLAIM, SRC-049</td>
+</tr>
+</tbody>
+</table>
+<p>Chapter 42 names additional Microsoft targets, including Azure OpenAI, Cosmos DB, Microsoft
+Entra ID, Key Vault, content safety and governance products, API Management, delivery systems,
+and infrastructure-as-code tooling. The approved ledger does not yet contain claim-level
+entries for those specific mappings. They are unresolved and must not be presented as selected
+or supported components until the Source Editor adds approved evidence and release-time review
+marks every resulting product claim volatile.</p>
+<h2 id="chapter-by-chapter-cumulative-increments" tabindex="-1">Chapter-by-chapter cumulative increments</h2>
+<p>Each increment preserves all earlier invariants. An increment defines the Northstar artifact
+or decision that its chapter must add; it is not a chapter draft.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:right">Chapter</th>
+<th>Cumulative Northstar increment</th>
+<th>Acceptance evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">1</td>
+<td>Record the research problem, autonomy spectrum, agent suitability test, and deterministic non-agent baseline.</td>
+<td>Decision record compares no-agent, workflow, and agent options (SRC-001, SRC-002, SRC-013, SRC-020).</td>
+</tr>
+<tr>
+<td style="text-align:right">2</td>
+<td>Add the environment, observations, decisions, actions, feedback, state, goals, and terminal statuses.</td>
+<td>State-machine diagram and trace enumerate every transition.</td>
+</tr>
+<tr>
+<td style="text-align:right">3</td>
+<td>Mark model inference as probabilistic and bound tokens, context, hallucination, and nondeterminism assumptions.</td>
+<td>Model contract lists measured capabilities and failure cases (SRC-003, SRC-004).</td>
+</tr>
+<tr>
+<td style="text-align:right">4</td>
+<td>Separate deterministic control plane from probabilistic decisions and freeze domain interfaces.</td>
+<td>Boundary review shows policy, state, and authority outside prompts (SRC-070).</td>
+</tr>
+<tr>
+<td style="text-align:right">5</td>
+<td>Add versioned message roles, prompt inputs, untrusted-content labels, and schema-constrained outputs.</td>
+<td>Invalid and extra fields fail closed; no private reasoning is required (SRC-023).</td>
+</tr>
+<tr>
+<td style="text-align:right">6</td>
+<td>Add a model gateway, capability profile, selection criteria, fallback policy, and model-specific evaluation set.</td>
+<td>At least one deterministic model double and one replaceable provider adapter contract.</td>
+</tr>
+<tr>
+<td style="text-align:right">7</td>
+<td>Add the typed read tools, error taxonomy, schema validation, provenance, and tool-specific authority.</td>
+<td>Contract tests cover valid, malformed, forbidden, and oversized calls (SRC-008, SRC-038).</td>
+</tr>
+<tr>
+<td style="text-align:right">8</td>
+<td>Assemble the first bounded offline runtime with explicit budgets, stop rules, and the fixed baseline path.</td>
+<td>Deterministic trace completes and budget exhaustion terminates safely (SRC-013, SRC-020).</td>
+</tr>
+<tr>
+<td style="text-align:right">9</td>
+<td>Add measured context assembly, prioritization, compaction, and context provenance.</td>
+<td>Context ablation checks quality, token use, and lost-in-the-middle failure (SRC-006, SRC-014).</td>
+</tr>
+<tr>
+<td style="text-align:right">10</td>
+<td>Add retrieval ingestion, chunk and source identity, permission filters, and claim-to-source citations.</td>
+<td>Retrieval fixture proves grounding and access filtering (SRC-005).</td>
+</tr>
+<tr>
+<td style="text-align:right">11</td>
+<td>Add hybrid retrieval, reranking, query transformation, freshness, and citation-span verification where evaluation supports them.</td>
+<td>Retrieval benchmark reports recall, precision, latency, and permission-filter results (SRC-005, SRC-006).</td>
+</tr>
+<tr>
+<td style="text-align:right">12</td>
+<td>Add optional cross-run memory only behind provenance, consent, correction, expiry, and measured-value gates.</td>
+<td>Baseline comparison justifies each memory field; deletion test removes derived copies (SRC-014).</td>
+</tr>
+<tr>
+<td style="text-align:right">13</td>
+<td>Add accessible multimodal input or document interaction as a constrained read capability, not general computer control.</td>
+<td>Modality-specific evaluation and accessible alternative pass; arbitrary desktop action remains denied (SRC-011, SRC-066).</td>
+</tr>
+<tr>
+<td style="text-align:right">14</td>
+<td>Add explicit deterministic workflow patterns and routing criteria around the agent loop.</td>
+<td>Workflow beats or loses to the agent on declared task classes with recorded tradeoffs (SRC-013, SRC-020).</td>
+</tr>
+<tr>
+<td style="text-align:right">15</td>
+<td>Add bounded, observable plan artifacts, replanning triggers, and plan validation without collecting private reasoning.</td>
+<td>Planning evaluation measures outcome, extra steps, latency, cost, and recovery (SRC-007, SRC-008).</td>
+</tr>
+<tr>
+<td style="text-align:right">16</td>
+<td>Add durable checkpoints, queues, timers, retries, cancellation, approval waits, idempotency, and reconciliation.</td>
+<td>Interruption and duplicate-delivery tests resume without duplicate effects (SRC-049, SRC-054, SRC-061).</td>
+</tr>
+<tr>
+<td style="text-align:right">17</td>
+<td>Add multi-agent collaboration only for an evaluated decomposition, with parent budgets and isolated contexts.</td>
+<td>Multi-agent version is compared with the workflow and single-agent baseline and can be disabled (SRC-002, SRC-013, SRC-020).</td>
+</tr>
+<tr>
+<td style="text-align:right">18</td>
+<td>Expose one protocol-bounded capability through an adapter with versioning, identity, authorization, cancellation, and untrusted payload handling.</td>
+<td>Contract and adversarial tests prove protocol compatibility does not imply trust (SRC-016, SRC-034, SRC-055).</td>
+</tr>
+<tr>
+<td style="text-align:right">19</td>
+<td>Freeze measurable outcome, citation, retrieval, trajectory, safety, latency, reliability, human-factor, and cost definitions.</td>
+<td>Metric specification names owners, slices, thresholds, and failure actions (SRC-009, SRC-057).</td>
+</tr>
+<tr>
+<td style="text-align:right">20</td>
+<td>Build versioned representative evaluation sets with provenance, risk slices, expected evidence, and leakage controls.</td>
+<td>Dataset review covers representativeness, privacy, contamination, and change history.</td>
+</tr>
+<tr>
+<td style="text-align:right">21</td>
+<td>Add deterministic evaluators, calibrated model-based evaluators, and qualified human review.</td>
+<td>Calibration reports agreement and error rates; no single model judge is an unreviewed release gate (SRC-009, SRC-024).</td>
+</tr>
+<tr>
+<td style="text-align:right">22</td>
+<td>Evaluate complete trajectories, tool selection, argument validity, stop behavior, approvals, and recovery in simulated environments.</td>
+<td>Replayable traces include successful, failed, adversarial, and budget-exhausted runs (SRC-008, SRC-010, SRC-011).</td>
+</tr>
+<tr>
+<td style="text-align:right">23</td>
+<td>Add trace-based debugging, component ablations, regression gates, and cost-quality optimization.</td>
+<td>A diagnosed regression maps from SLI to trace to component fix and rollback (SRC-024, SRC-025).</td>
+</tr>
+<tr>
+<td style="text-align:right">24</td>
+<td>Complete the asset, actor, boundary, misuse-case, and risk-register threat model.</td>
+<td>Security review maps prioritized threats to tests and owners (SRC-035, SRC-057, SRC-058, SRC-059, SRC-060).</td>
+</tr>
+<tr>
+<td style="text-align:right">25</td>
+<td>Add least-authority tool gateways, sandbox requirements for any future code or computer use, egress control, and protocol-peer distrust.</td>
+<td>Injection, exfiltration, schema, destination, and escalation tests fail safely (SRC-026, SRC-059, SRC-060).</td>
+</tr>
+<tr>
+<td style="text-align:right">26</td>
+<td>Propagate delegated identity, isolate workload identity, classify data, enforce privacy lifecycle controls, and test accessible approvals and outputs.</td>
+<td>End-to-end authorization, deletion, export, redaction, and accessibility evidence is reviewed (SRC-044, SRC-063, SRC-066, SRC-067).</td>
+</tr>
+<tr>
+<td style="text-align:right">27</td>
+<td>Add accountable ownership, intended-use inventory, risk acceptance, meaningful oversight measures, incident handling, change evidence, and retirement criteria.</td>
+<td>Governance review links policy to operating evidence; legal conclusions remain with qualified reviewers (SRC-015, SRC-057, SRC-058, SRC-062, SRC-064, SRC-065, SRC-068, SRC-069).</td>
+</tr>
+<tr>
+<td style="text-align:right">28</td>
+<td>Assemble the vendor-neutral production reference architecture and deployment-context decision record.</td>
+<td>Every component has an owner, interface, data class, trust boundary, failure mode, and replacement path (SRC-045, SRC-070).</td>
+</tr>
+<tr>
+<td style="text-align:right">29</td>
+<td>Add dependency objectives, backpressure, circuit breakers, load shedding, recovery objectives, backups, restores, and failure drills.</td>
+<td>Reliability tests cover dependency and worker loss; restore meets candidate objectives (SRC-028, SRC-029, SRC-049).</td>
+</tr>
+<tr>
+<td style="text-align:right">30</td>
+<td>Add stable internal telemetry events, redaction, correlation, SLIs, SLOs, alerts, dashboards, and incident links.</td>
+<td>A synthetic failure is detected and diagnosed without exposing protected content (SRC-028, SRC-029, SRC-056).</td>
+</tr>
+<tr>
+<td style="text-align:right">31</td>
+<td>Add isolated build, configuration, infrastructure, staged deployment, release gates, rollback, and environment promotion.</td>
+<td>A failed canary rolls back while durable runs remain recoverable (SRC-029, SRC-045).</td>
+</tr>
+<tr>
+<td style="text-align:right">32</td>
+<td>Add tenant-keyed partitioning, concurrency control, index lifecycle, evidence integrity, backup expiry, and data migration semantics.</td>
+<td>Scale, conflict, restore, retention, and deletion tests cover primary and derived state (SRC-049, SRC-063).</td>
+</tr>
+<tr>
+<td style="text-align:right">33</td>
+<td>Add workload model, per-accepted-report economics, caching policy, batching or routing only when measured, quotas, and capacity plan.</td>
+<td>Load test reports quality, p50/p95/p99 latency, saturation, unit cost, and hard-budget compliance (SRC-046, SRC-052).</td>
+</tr>
+<tr>
+<td style="text-align:right">34</td>
+<td>Add tenant stamps, isolation tiers, home-region routing, residency constraints, regional recovery, and failover consistency rules.</td>
+<td>Cross-tenant negative tests and regional game day meet declared RPO and RTO assumptions (SRC-045).</td>
+</tr>
+<tr>
+<td style="text-align:right">35</td>
+<td>Add versioned model, prompt, policy, evaluator, connector, index, and schema migrations with shadowing, canary, rollback, and retirement.</td>
+<td>Change record proves compatibility, regression gates, rollback, and post-release monitoring (SRC-012, SRC-028, SRC-064, SRC-070).</td>
+</tr>
+<tr>
+<td style="text-align:right">36</td>
+<td>Add policy-controlled routing across deterministic, device, edge, and cloud paths without weakening quality, privacy, authority, or compatibility gates.</td>
+<td>Replayable routing tests explain every selected and rejected path and preserve an accepted deterministic fallback.</td>
+</tr>
+<tr>
+<td style="text-align:right">37</td>
+<td>Add end-to-end latency, energy, thermal, network, and sustained-operation budgets for supported device and cloud classes.</td>
+<td>Benchmarks report accepted outcomes under warm, cold, throttled, disconnected, and constrained-power conditions.</td>
+</tr>
+<tr>
+<td style="text-align:right">38</td>
+<td>Add layered component, contract, system, fault-injection, and recovery tests for the hybrid architecture.</td>
+<td>Fault evidence shows useful work survives expected failures while duplicate, dangerous, or uncertain work remains bounded.</td>
+</tr>
+<tr>
+<td style="text-align:right">39</td>
+<td>Add a governed tool portfolio with lifecycle metadata and an authorization-filtered, task-relevant tool frontier.</td>
+<td>Tests prove unavailable, incompatible, excessive, and unauthorized tools never enter the model-visible set.</td>
+</tr>
+<tr>
+<td style="text-align:right">40</td>
+<td>Add preventive, detective, containment, recovery, test, evidence, and ownership controls for hybrid AI threats.</td>
+<td>Continuous assurance links each prioritized threat to controls, telemetry, exercises, evidence, and an accountable owner.</td>
+</tr>
+<tr>
+<td style="text-align:right">41</td>
+<td>Add a tested user contract that makes system capability, authority, state, evidence, uncertainty, controls, and limits legible.</td>
+<td>Usability and accessibility evidence shows users can predict behavior, inspect evidence, intervene, recover, and report harm.</td>
+</tr>
+<tr>
+<td style="text-align:right">42</td>
+<td>Map the accepted architecture to verified Microsoft targets and conduct a production-readiness review without weakening vendor-neutral contracts.</td>
+<td>Every product claim is marked volatile, cites an approved ledger ID, and is reverified within 30 days; unresolved mappings remain explicit (SRC-040 through SRC-049).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="unresolved-decisions" tabindex="-1">Unresolved decisions</h2>
+<p>The owner and join gate must either resolve each item or carry it forward with an owner,
+deadline, and consequence.</p>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Decision</th>
+<th>Required evidence or owner</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>U-01</td>
+<td>Exact production step, token, time, cost, retrieval, retry, and concurrency budgets</td>
+<td>Capacity and evaluation owners after representative benchmark</td>
+</tr>
+<tr>
+<td>U-02</td>
+<td>Final quality and SLO thresholds, error-budget policy, RPO, and RTO</td>
+<td>Product, SRE, security, and data owners before J5</td>
+</tr>
+<tr>
+<td>U-03</td>
+<td>Source systems, source licenses, indexing boundaries, and authorization semantics</td>
+<td>Source owners, security, privacy, and legal reviewers</td>
+</tr>
+<tr>
+<td>U-04</td>
+<td>Whether cross-run personal or organizational memory has measurable value</td>
+<td>Evaluation and privacy review; default remains off</td>
+</tr>
+<tr>
+<td>U-05</td>
+<td>Which Class C actions beyond report publication are in scope</td>
+<td>Product and governance decision plus dedicated threat and evaluation evidence</td>
+</tr>
+<tr>
+<td>U-06</td>
+<td>Approval separation of duties, expiry, escalation, and emergency-stop policy</td>
+<td>Tenant governance, security, accessibility, and qualified legal review</td>
+</tr>
+<tr>
+<td>U-07</td>
+<td>Initial jurisdiction, sector, organizational legal role, records schedule, and transfer constraints</td>
+<td>Qualified legal and privacy reviewers; no compliance claim before resolution</td>
+</tr>
+<tr>
+<td>U-08</td>
+<td>Tenant isolation tier and criteria for dedicated deployment stamps</td>
+<td>Security, SRE, data, and economics evidence</td>
+</tr>
+<tr>
+<td>U-09</td>
+<td>Regional topology, home-region policy, data replication, RPO, RTO, and active-active eligibility</td>
+<td>Architecture, data, SRE, and qualified transfer review</td>
+</tr>
+<tr>
+<td>U-10</td>
+<td>Durable workflow and messaging products</td>
+<td>Architecture decision against the durable semantics in this contract</td>
+</tr>
+<tr>
+<td>U-11</td>
+<td>Model gateway providers, fallback behavior, and data-use terms</td>
+<td>Evaluation, procurement, security, privacy, and legal review</td>
+</tr>
+<tr>
+<td>U-12</td>
+<td>Protocol adapters and pinned versions, if any</td>
+<td>Demonstrated partner need and contract, identity, and threat tests</td>
+</tr>
+<tr>
+<td>U-13</td>
+<td>Multimodal formats and any future computer-use boundary</td>
+<td>Accessibility, security, safety, and task-value evidence; default denied</td>
+</tr>
+<tr>
+<td>U-14</td>
+<td>Operator access, evidence integrity mechanism, and incident disclosure workflow</td>
+<td>Security, SRE, privacy, governance, and legal review</td>
+</tr>
+<tr>
+<td>U-15</td>
+<td>Microsoft mappings named by Chapter 42 but absent from the approved ledger</td>
+<td>Source Editor adds claim-level evidence before product selection or prose</td>
+</tr>
+<tr>
+<td>U-16</td>
+<td>Current names, availability, regions, SDKs, quotas, prices, data handling, and service boundaries for every Microsoft target</td>
+<td>Release Editor rechecks primary sources within 30 days of release</td>
+</tr>
+</tbody>
+</table>
+<h2 id="j2-acceptance-checklist" tabindex="-1">J2 acceptance checklist</h2>
+<ul>
+<li>[ ] Purpose, users, non-agent baseline, and the initial deployment context are explicit.</li>
+<li>[ ] Goals and non-goals bound the system and exclude high-impact autonomous decisions.</li>
+<li>[ ] The observe-decide-act loop has typed states, feedback, and terminal conditions.</li>
+<li>[ ] Tool inputs, outputs, errors, authority classes, identities, and effect controls are typed.</li>
+<li>[ ] Consequential actions require exact-payload approval, delegated authority, idempotency,
+and durable evidence.</li>
+<li>[ ] Data classes, minimization, retention assumptions, deletion, backup expiry, and evaluation
+data separation are specified.</li>
+<li>[ ] Request, execution, context, artifact, memory, and evidence state are distinct.</li>
+<li>[ ] Budgets include steps, models, tools, tokens, time, retries, bytes, fan-out, and money;
+child work cannot increase them.</li>
+<li>[ ] Termination, cancellation, no-progress detection, recovery, and partial-artifact labeling
+are defined.</li>
+<li>[ ] Human approval is informed, authorized, accessible, expiring, revocable, and measurable.</li>
+<li>[ ] The threat model covers assets, actors, boundaries, AI threats, conventional threats,
+tenants, regions, supply chain, observability, and evaluators.</li>
+<li>[ ] Evaluation covers outcomes, citations, retrieval, trajectories, safety, human factors,
+operations, and economics against a simpler baseline.</li>
+<li>[ ] Candidate SLIs and SLOs are labeled unmeasured; safety invariants cannot be spent as
+error budget.</li>
+<li>[ ] Durable execution defines checkpoints, retries, waits, leases, idempotency,
+reconciliation, resume revalidation, and failure drills.</li>
+<li>[ ] Tenant and regional evolution preserve isolation, residency constraints, policy,
+approvals, budgets, and effect deduplication.</li>
+<li>[ ] Vendor-neutral components have stable responsibilities and replaceable adapters.</li>
+<li>[ ] Every Microsoft product or guidance claim is explicitly marked volatile and cites an
+approved <code>SRC-*</code> ledger ID; unsupported mappings remain unresolved.</li>
+<li>[ ] All 36 chapter increments are present once, are cumulative, and align with the nine
+module outcomes.</li>
+<li>[ ] Legal, regulatory, privacy, records, transfer, accessibility, and compliance statements
+are assumptions or review inputs requiring qualified review.</li>
+<li>[ ] Private chain-of-thought is absent from interfaces, logs, approvals, and evaluations.</li>
+<li>[ ] No chapter prose or implementation code is introduced by this contract.</li>
+<li>[ ] All cited IDs exist in <code>research/source-ledger.csv</code> with approved status.</li>
+<li>[ ] Volatile product and protocol claims have a named release-time freshness check.</li>
+<li>[ ] Each unresolved decision has an owner or required evidence and a later acceptance gate.</li>
+</ul>
+</main></body></html>

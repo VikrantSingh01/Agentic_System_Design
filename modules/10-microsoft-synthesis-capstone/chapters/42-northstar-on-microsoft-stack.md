@@ -258,6 +258,15 @@ chapter. The later delegation matrix uses additional, separately bounded ledger 
 `planned_release_on` is an illustrative review date, not a release commitment. Reverify every
 record if that date, the cited material, or the architecture changes.
 
+**Historical evidence notice (2026-11-27 editorial revision):** the September dates
+below are retained honestly; these ten vendor claims were not all reverified in the
+November content pass. They cannot support a current release without new primary-source
+checks and deployment tests. Use
+[Appendix E](../../../back-matter/appendix-e-standards-and-evidence-maintenance.md)
+to record exact SDK/protocol versions, support status, region, identity mode, owners,
+and compatibility evidence. An overdue check blocks a claim of current readiness; it
+does not establish that the product has stopped working.
+
 `verified_on` records when the cited claim was last checked. `planned_release_on` tells the
 release owner when that evidence is expected to be used. Operationally, the release gate
 subtracts the dates and rejects a volatile claim older than 30 days. For example, a claim

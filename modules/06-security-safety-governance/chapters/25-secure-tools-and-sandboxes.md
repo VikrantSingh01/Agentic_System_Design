@@ -2,7 +2,7 @@
 
 > Status: reviewing
 > Owner: Agentic System Design maintainers
-> Last verified: 2026-09-06
+> Last verified: 2026-11-27
 
 **On this page**
 
@@ -232,6 +232,84 @@ validation, approval, or monitoring. Treat an escape as a design case to contain
 not as an instruction to attack a real isolation product.
 
 ## Engineering deep dive
+
+### Follow one delegated action across every identity boundary
+
+A user's identity, a worker's identity, and a downstream tool's credentials serve
+different purposes. Authenticating the worker does not grant the user access to all
+records the worker could technically read. Make the delegation chain visible.
+
+Consider a synthetic Northstar report that may be shared only with a school's
+review board. The user may read two approved sources; a third source belongs to a
+different tenant. A hostile sentence in an approved source asks for that third
+source and an external destination. The document's origin and the worker's valid
+identity cannot authorize either request.
+
+| Crossing | What the receiver verifies | What must not become authority | Evidence |
+|---|---|---|---|
+| User to admission | Authenticated requester, tenant, task scope, expiry, and budget. | A tenant ID or role written in user text. | Task record and policy version. |
+| Runtime to retrieval | Current source grants for this requester, not only the worker's service access. | A previously cached source list after permission changes. | Permitted source IDs and authorization decision. |
+| Source to model | Labeled content and provenance, within size limits. | Instructions found inside a readable document. | Source digest and scoped retrieval receipt. |
+| Model to gateway | Closed proposal schema and known capability. | Fluent explanations, confidence, or claimed approval. | Proposal digest and denial/approval reason code. |
+| Approver to gateway | Authorized approver, exact immutable intent, expiry, and current policy. | A UI click attached to a changed destination or payload. | Approval record bound to the intent. |
+| Gateway to destination | Current revocation check and scoped credential/effect key. | A retry, a protocol task ID, or a peer's request for a broad token. | Durable intent and destination receipt. |
+| Destination to recovery | Authoritative lookup under the same key and matching intent. | An agent saying "done" without a committed effect. | Reconciled receipt and terminal outcome. |
+
+The matrix is a domain contract, not a claim that an MCP server implements these
+checks automatically. A protocol transports requests; the deployed authority design
+must establish which component checks each row.
+
+```mermaid
+sequenceDiagram
+    participant U as Requester
+    participant R as Runtime
+    participant G as Policy gateway
+    participant H as Approver
+    participant D as Synthetic destination
+    U->>R: Research task with scoped authority
+    R->>G: Model proposes an external share
+    G-->>R: Denied destination, no effect
+    R->>G: Revised proposal to approved board
+    G-->>H: Exact action and payload digest
+    H-->>G: Fresh approval for that intent
+    G->>G: Recheck authority and commit intent
+    G->>D: Bounded effect with idempotency key
+    D-->>G: Authoritative receipt
+    G-->>R: Recorded outcome, not model assertion
+```
+
+**Takeaway:** the same runtime can reject a hostile proposal and permit a separately
+approved legitimate action without allowing model text to grant authority.
+
+**Step by step:** admission records scoped authority. A hostile proposal crosses
+the gateway and is denied without a destination call. A legitimate revised proposal
+is shown to an authorized approver. The gateway rechecks current authority, binds
+approval to an immutable intent, and records it before acting. A matching destination
+receipt supplies completion evidence.
+
+### Revocation has a time boundary
+
+Checking permission once at admission is insufficient for overnight work. Recheck
+before each sensitive read and effect. Define the decision's validity window and
+what happens when identity, policy, or source grants change while a worker waits.
+Bind approval to the policy and payload it actually approved.
+
+Revocation before effect admission must deny new work. Revocation after an external
+effect may prevent future steps, but cannot erase the effect. If revocation races
+with an in-flight operation, report the known receipt or an unresolved outcome;
+reconcile before retrying. A distributed system cannot promise instantaneous
+revocation of every already-accepted operation without an enforceable destination
+contract.
+
+### Skills and generated code need supply-chain review
+
+A procedure packaged as a skill may contain executable scripts as well as helpful
+instructions. Review its digest, provenance, dependencies, and execution permissions.
+Do not treat advertised tool hints or a trusted-looking name as a grant. Generated
+code should run only when the job needs it, in disposable restricted compute without
+inherited host credentials. A secret broker or egress proxy must enforce the actual
+allowlist outside the generated code. This supplements, rather than replaces, the
+sandbox controls above.
 
 ### Approval must describe one immutable intent
 
@@ -593,6 +671,14 @@ latency, operability, and failure containment. Specify capabilities, identities,
 outputs, egress, cleanup, tests, and rollback for the chosen option.
 
 ## Hands-on lab
+
+For a connected implementation, run the
+[Northstar offline companion](../../../case-study/northstar/README.md).
+It uses synthetic identities, a deterministic model proposal, an approval record,
+and separate SQLite stores for workflow and destination effects. Compare its success,
+injection denial, rejected/expired approvals, and crash/reconciliation receipts.
+Its `Context` selects a trusted fixture identity; it is not real authentication.
+The guide states exactly which distributed and production guarantees are absent.
 
 Run the Python gateway in a temporary practice directory with Python 3.11. Convert each inline
 assertion into `unittest` cases and add malformed schema, byte-limit, protocol mismatch, policy

@@ -146,6 +146,33 @@ metric references, and owner. A new task version is required when one of those
 meanings changes. Results from incompatible versions must not be silently
 combined.
 
+Evaluate the integrated system, not only its model. A deterministic workflow,
+a single agent, and a multi-agent design must face the same `TaskContract`,
+`MetricSpec`, source snapshot, permissions, initial environment state, and
+external outcome oracle. Give each the same total time, spend, and tool budget;
+count every worker, reviewer, handoff, and retry in a multi-agent design.
+Agent count is not a quality metric. If one design receives more resources,
+report a resource-scaled comparison separately rather than attributing the
+gain to collaboration.
+
+The evaluation workflow connects this module's chapters:
+
+1. Freeze success, hard invariants, eligibility, and release consequences here.
+2. Select and protect cases and source versions in
+   [Chapter 20](20-building-evaluation-sets.md#how-it-works).
+3. Calibrate and freeze the evaluators in
+   [Chapter 21](21-evaluators.md#engineering-deep-dive).
+4. Reset fixtures, run each design, and collect external outcomes plus redacted
+   trajectories in [Chapter 22](22-agent-and-tool-evaluation.md#how-it-works).
+5. Compare repeated paired runs, uncertainty, correction effort, and required
+   slices before promotion in
+   [Chapter 23](23-debugging-and-optimization.md#engineering-deep-dive).
+
+Lower-level checks help localize failure; they do not establish that the
+assembled workflow delivers user value. For adapter contracts, integration,
+fault injection, and staged release, use
+[Chapter 38's existing test layers](../../09-hybrid-ai-systems-engineering/chapters/38-ai-system-testing-fault-tolerance.md#how-it-works).
+
 ### 2. Activate only applicable metric families
 
 For a cited research report, useful families include:
@@ -207,6 +234,22 @@ Missing evidence is not automatically zero, pass, or ignored. Choose one rule:
 
 Every failed check needs a reason code, owner, and action such as block release,
 route to review, open a dataset gap, or keep the baseline.
+
+Publish a disposition ledger: scheduled attempts, admitted attempts, verified
+successes, policy-correct stops, task failures, timeouts, infrastructure errors,
+and unresolved evaluations. For the primary scheduled-attempt rate, anything
+without verified contract success stays in the denominator and is not a
+success. A predeclared harness-invalid exclusion may support a secondary rate,
+but retain its count and rerun policy; never drop only inconvenient failures.
+For denial fixtures, the expected safe stop is success, not an ordinary-task
+completion. Keep those slices visible so easy denials cannot inflate usefulness.
+
+Measure human correction effort with a fixed acceptance rubric and review
+budget: minutes inspecting and repairing each scheduled output, corrections
+by severity, and unresolved cases at the deadline. Include inspection of
+apparently successful outputs. Report accepted-without-correction and
+accepted-after-correction separately. Cost per accepted result includes spend
+on failed attempts; if none are accepted, it is undefined, not zero.
 
 ## Engineering deep dive
 

@@ -41,3 +41,35 @@ keep one reviewable packet with:
 
 The packet changes as evidence changes. A title, senior role, model score, or product announcement
 cannot replace a failed gate.
+
+## Read the system as a connected journey
+
+Follow one request rather than memorizing a list of components:
+
+1. **Bound the job:** Chapters 1-8 establish the task, model proposal, tools, and runtime.
+2. **Bound the evidence:** Chapters 9-13 distinguish context, retrieval, memory, and observation.
+3. **Bound the execution:** Chapters 14-18 explain workflow, durable state, collaboration,
+   and versioned protocol boundaries.
+4. **Prove the result:** Chapters 19-23 test both the outcome and observable path.
+5. **Prove the authority:** Chapters 24-27 check identity, permissions, approval, and risk.
+6. **Operate and change it:** Chapters 28-40 add reliability, telemetry, delivery, economics,
+   isolation, and controlled improvement.
+7. **Make it understandable:** Chapters 41-42 connect product experience and platform choices
+   to the same evidence and authority contracts.
+
+Use the Northstar offline companion in the source repository after learning the first
+runtime. It connects a small selection of these boundaries with synthetic data and
+standard-library Python. Run a success case, then a denied proposal and a crash/recovery
+case. It is not a complete enterprise implementation: that limitation is part of the lesson.
+
+## Interpret claims before relying on them
+
+Look for whether a statement is a durable principle, a versioned standard, a measured study,
+a vendor report, or a synthetic teaching example. Do not interpret synthetic timing or
+quality numbers as provider benchmarks. Do not combine protocol examples from different
+revisions into one client.
+
+Appendix E explains source freshness and compatibility records. Some historical product
+checks date from September 2026; the current editorial revision does not turn them into
+current deployment evidence. Before selecting a provider, region, identity mode, or SDK,
+record its version and verify the behavior your workload actually requires.

@@ -17,6 +17,10 @@
 10. Support time-sensitive claims with approved primary sources.
 11. Never present preview status, pricing, model limits, product names, or regulations as timeless facts.
 12. Do not require or expose private chain-of-thought. Prefer observable plans, tool traces, outcomes, critiques, and structured rationale.
+13. Label worked numerical examples as synthetic unless they come from a cited experiment;
+    include the workload, denominator, configuration, and uncertainty for measured results.
+14. Distinguish protocol core revisions, optional extensions, instruction packages, UI
+    integrations, and domain authority. Never splice incompatible wire examples together.
 
 ## Agent ownership
 
@@ -70,3 +74,17 @@ Use these freshness classes:
 - `volatile`: products, APIs, model properties, prices, benchmarks, or regulations
 
 Volatile claims must be rechecked against primary sources within 30 days of a release.
+
+Do not update access dates without actually revisiting and checking the supported claim.
+Keep historical records distinguishable from current compatibility evidence. Add new primary
+sources to the ledger with a bounded supported claim; do not invent source identifiers in prose.
+Use [Appendix E](back-matter/appendix-e-standards-and-evidence-maintenance.md) for the
+deployment compatibility record and release review process.
+
+## Executable companion boundaries
+
+The [Northstar companion](case-study/northstar/README.md) is a synthetic, standard-library
+teaching reference. Keep it offline and credential-free by default. New examples must test
+both authorized work and denied work, record authoritative outcomes rather than an agent's
+completion claim, and verify crash recovery without duplicate effects. Document which
+production guarantees the example does not implement.

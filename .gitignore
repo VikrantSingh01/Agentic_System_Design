@@ -14,3 +14,4 @@ dist/
 htmlcov/
 .DS_Store
 Thumbs.db
+.northstar-demo/

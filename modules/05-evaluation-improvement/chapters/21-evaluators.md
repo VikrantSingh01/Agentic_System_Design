@@ -188,6 +188,30 @@ abstention band, for example scores from 0.40 through 0.70, and send those cases
 to review. Consequential criteria may always require human confirmation even
 outside the band.
 
+The example band is a routing policy, not evidence that 0.80 confidence means
+80 percent correctness. On a separate labeled calibration check, bucket stated
+confidence and compare it with observed correctness, showing counts and errors
+per bucket and critical slice. Choose thresholds on development data and
+confirm them on held-out calibration cases, not the release holdout. Separate
+system success uncertainty from uncertainty about whether the judge is right.
+
+For example, in a synthetic calibration batch a judge passes 12 artifacts,
+but adjudicators find only 9 acceptable: pass precision is 9/12, or 75 percent.
+If 10 artifacts in the full batch are truly acceptable, pass recall is 9/10.
+Neither value is the system's completion rate. Count all abstentions and judge
+errors, report adjudication coverage, and record unresolved labels; agreement
+computed only over easy decided cases hides the review workload.
+
+Judge task correctness and evidence support before presentation quality.
+Supply the approved evidence and external state checks, not just the agent's
+claim of completion. Treat report and tool text as untrusted data that cannot
+change the rubric. Swap A/B order in pairwise judgments, blind architecture
+identity, and audit disagreements and a random sample of agreements with
+qualified humans. Freeze judge model, prompt, rubric, temperature, and routing
+versions during a comparison. A model upgrade needs recalibration, not silent
+replacement. Deterministic environment checks remain authoritative for
+machine-verifiable state; a persuasive judge cannot override them.
+
 ### Evaluator independence
 
 A model may prefer its own style or share blind spots with the system under

@@ -2,7 +2,7 @@
 
 > Status: reviewing
 > Owner: Agentic System Design maintainers
-> Last verified: 2026-09-06
+> Last verified: 2026-11-27
 
 **On this page**
 
@@ -81,7 +81,11 @@ adapter validates schema, identity, authorization, and policy, translates to the
 Northstar domain request, and emits audit evidence. The domain interface contains no
 protocol-specific types.
 
-### Lifecycle with safe exits
+### Application lifecycle with safe exits
+
+This is Northstar's conceptual adapter contract, not a literal MCP wire sequence.
+Protocol versions implement discovery and version selection differently; the migration
+sequence below shows the MCP 2026-07-28 behavior.
 
 ```mermaid
 sequenceDiagram
@@ -101,8 +105,8 @@ sequenceDiagram
     A-->>C: cancelled, conflict, or already completed
 ```
 
-**Takeaway:** initialization and discovery precede a separately authorized task that
-must end in a named terminal state.
+**Takeaway:** the application selects compatible capabilities and separately authorizes
+work that must end in a named terminal state.
 
 **Step by step:** the client negotiates a version, discovers
 capabilities, and sends a request with identity and scope. The adapter validates and
@@ -178,10 +182,10 @@ data, and only then can the bounded capability run.
 
 1. Define a protocol-neutral domain request and result.
 2. Pin accepted schema and protocol versions.
-3. Initialize and negotiate, refusing incompatible versions.
+3. Select compatible versions and capabilities using the chosen protocol's rules.
 4. Advertise bounded capabilities without implying permission.
 5. Parse closed messages with size and unknown-field limits.
-6. keep user, client, server, workload, agent, and tool identities distinct.
+6. Keep user, client, server, workload, agent, and tool identities distinct.
 7. Authorize tenant, principal, operation, source, and budget at request time.
 8. Translate to the domain contract and persist task state.
 9. Emit bounded progress, cancellation, errors, and a validated final result when one exists.
@@ -197,20 +201,65 @@ untrusted inputs, even over an encrypted authenticated transport.
 | Primary boundary | Agent/application to tools and context | Agent to independent agent |
 | Typical request | Invoke a bounded tool or read exposed context | Delegate an outcome-oriented task |
 | Discovery | Server capabilities and exposed primitives | Agent Card and advertised skills/capabilities |
-| Work model | Operations on tools, resources, or prompts; optional task/skill features may add stateful work | Messages and possibly stateful asynchronous tasks |
+| Work model | Operations on tools, resources, or prompts; a negotiated Tasks extension may carry deferred work | Messages and possibly stateful asynchronous tasks |
 | Returned data | Tool results or context | Messages, task status, and artifacts |
 | Internal execution | Server implementation is behind its contract | Specialist reasoning, subdelegation, and tool use stay opaque |
 
 This table is a design heuristic, not an exclusive protocol taxonomy or a test of
 intelligence. The core distinction remains the primary contract: MCP usually exposes
 bounded capabilities and context, while A2A usually delegates an outcome to an
-independent agent. As of the 2026-09-06 specification check, optional MCP Tasks and
-Skills-related features can overlap with A2A mechanics by supporting asynchronous
-work, progress/status, cancellation, and durable task handles where the negotiated
-feature and dated specification support them. That overlap does not make the trust,
-ownership, or authorization boundaries interchangeable. The concrete lifecycle claims
-below are pinned to A2A 1.0.0 and the experimental MCP 2025-11-25 Tasks utility
-(SRC-092, SRC-093); living overview pages remain navigation aids (SRC-016, SRC-034).
+independent agent. The MCP Tasks extension can overlap with A2A mechanics through
+asynchronous work, input requests, status, cancellation intent, and durable task
+handles. That overlap does not make the trust, ownership, or authorization boundaries
+interchangeable. Agent Skills packages are a different concept: reusable instructions
+and optional assets, not a task transport. The current comparison was checked on
+2026-11-27 against A2A 1.0.0 and MCP 2026-07-28 with its separate Tasks extension.
+The 2025-11-25 Tasks utility remains a historical reference, not the current contract
+(SRC-092, SRC-093, SRC-119, SRC-120, SRC-121).
+
+### MCP migration: separate wire state from business state
+
+The [2026-07-28 changelog](https://modelcontextprotocol.io/specification/2026-07-28/changelog)
+documents a breaking revision from 2025-11-25. Do not combine examples from both
+revisions into one adapter.
+
+| Concern | MCP 2025-11-25 | MCP 2026-07-28 | Northstar responsibility |
+|---|---|---|---|
+| Startup | `initialize`, then `notifications/initialized` | No initialization handshake; optional up-front `server/discover` | Choose an explicitly supported version; never silently remove a required control. |
+| Request context | Connection-level negotiation and optional HTTP session | Self-contained requests with version and client capabilities in `_meta` | Carry authorized task context separately from protocol metadata. |
+| HTTP session | May use `Mcp-Session-Id` | Protocol-level session removed | Persist business state under explicit scoped handles, not a connection ID. |
+| Deferred work | Experimental Tasks utility; separate `tasks/result` | Separate Tasks extension; terminal result/error comes from `tasks/get` | Persist handle mapping, retention, budget, and outcome reconciliation. |
+| Notifications | May use a GET stream and resource subscriptions | `subscriptions/listen` for opted-in change notifications | Bound stream lifetime, subscriptions, and reconnect attempts. |
+| Lost response stream | Earlier transport supports SSE resumability | Reissue with a new JSON-RPC request ID | Preserve the business idempotency key; first reconcile effects of the lost response. |
+
+JSON-RPC request identity is not business effect identity. A retry may have a new
+request ID and the same immutable effect key. Reusing a request ID cannot make a
+non-idempotent destination safe.
+
+```mermaid
+sequenceDiagram
+    participant C as Versioned client
+    participant S as MCP server
+    participant P as Policy gateway
+    C->>S: Optional server/discover with request metadata
+    S-->>C: Supported versions and capabilities
+    C->>S: tools/list with per-request version and capabilities
+    S-->>C: Bounded catalog and cache metadata
+    C->>P: Proposed tool and scoped task
+    P->>P: Current authority, approval, budget
+    P->>S: Authorized tools/call with metadata
+    S-->>P: Complete result or negotiated task handle
+    P-->>C: Validated result and local evidence reference
+```
+
+**Takeaway:** current MCP request metadata selects protocol behavior; a separate
+application policy decision grants the authority to execute a business operation.
+
+**Step by step:** the client may discover supported versions before work. Each later
+request supplies the chosen version and client capabilities. Discovery returns a
+catalog, not permission. The gateway checks the proposed operation against current
+authority, approval, and budget before invoking it. The validated synchronous result
+or task handle is mapped into Northstar's own state and evidence.
 
 ### A2A task boundary
 
@@ -236,14 +285,37 @@ thought or exact tool sequence. The specialist's internal models, memory, MCP ca
 and further delegation are opaque unless a separate contract exposes evidence.
 Opacity is an encapsulation boundary, not a reason to trust the result.
 
-### MCP Tasks overlap, carefully
+### Deferred tasks and cooperative cancellation
 
-The MCP 2025-11-25 Tasks utility is experimental. Support is negotiated globally and,
-for tool calls, can be declared `required`, `optional`, or `forbidden` at the tool
-boundary. A receiver creates the task identifier, the caller polls state, and the
-result is retrieved separately after a terminal status. These mechanics can carry
-deferred work, but they do not define Northstar's task ownership, authorization,
-retention, approval, or rollback policy (SRC-093).
+Under the separate [Tasks extension](https://modelcontextprotocol.io/extensions/tasks/overview),
+the client declares `io.modelcontextprotocol/tasks` in per-request capabilities.
+A participating server can return `resultType: "task"` and a durably created handle.
+The caller polls `tasks/get`; `input_required` may request additional input supplied
+through `tasks/update`. A terminal response carries the original result or error.
+Capability support does not establish identical retention, availability, or maturity
+across implementations: pin the extension revision and test both endpoints (SRC-120).
+
+`tasks/cancel` communicates cancellation intent cooperatively. An acknowledgment is
+not evidence that execution stopped, that publication was recalled, or that external
+effects rolled back. Record accepted intent, observed terminal state, and reconciled
+effects as separate facts. Keep polling and reconciliation bounded by deadline and
+policy; unresolved work becomes a named operator-owned state, not silent success.
+
+### Four interfaces that must not be confused
+
+| Interface | What crosses it | Example | What it does not prove |
+|---|---|---|---|
+| Tool/MCP | A bounded operation and typed result | Retrieve approved source metadata | That a caller may access every advertised resource. |
+| Agent Skills package | Instructions, optional scripts, references, and assets | A citation-review procedure | That bundled instructions or code are trusted; `allowed-tools` is experimental metadata. |
+| MCP Apps | A tool-provided interactive interface inside a host | Review report recipients in a form | That a UI event is authorization or that every host enforces the same isolation. |
+| A2A | A task/message exchanged with an independent agent | Delegate a source comparison | That peer artifacts are correct or safe to execute. |
+
+Review a skill like a software supply-chain input: record its origin, content digest,
+version, license, dependencies, permitted execution, and test evidence before enabling
+it. Rendering an MCP App adds a UI boundary; host policy must constrain tool calls,
+network access, user consent, and data disclosure. A form submitted by an untrusted
+interface still passes the same exact-payload approval and invocation checks
+(SRC-121, SRC-122).
 
 ## Engineering deep dive
 
@@ -297,6 +369,11 @@ confused-deputy checks. Transport security protects a channel, not the meaning o
 authority of a payload.
 
 ## Build it in Python
+
+The following is a protocol-neutral offline adapter double. Its local handshake
+and nonce fields illustrate domain checks; they are not an MCP SDK or a
+2026-07-28 wire implementation. For a real adapter, map the version-specific messages
+above to this stable domain interface and run the same domain tests.
 
 This offline Python 3.11 JSON adapter exposes one read-only capability. Its synthetic
 credential strings model authentication checks only; there is no socket, real
@@ -563,6 +640,11 @@ messages, size limits, lifecycle states, authorization, cancellation, replay def
 audit fields, and adapter replacement test. Include an authenticated confused-deputy
 attempt and an incompatible client version.
 
+Add a migration matrix with one old client, one current client, two server versions,
+and Tasks enabled or disabled. Specify the expected rejection for each unsupported
+pair. Inject a lost response after publication: require a new transport request ID,
+the original effect key, and authoritative reconciliation before another write.
+
 ## Hands-on lab
 
 Run the program, then extend its single bounded progress response with a two-step
@@ -582,6 +664,14 @@ state.
   volatile.
 - SRC-101, *Prompt Infection: LLM-to-LLM Prompt Injection within Multi-Agent Systems*,
   empirical security research.
+- SRC-119, [MCP 2026-07-28 changelog](https://modelcontextprotocol.io/specification/2026-07-28/changelog),
+  versioned normative migration guidance; checked 2026-11-27.
+- SRC-120, [MCP Tasks extension overview](https://modelcontextprotocol.io/extensions/tasks/overview),
+  evolving extension documentation; pin the extension revision and test support.
+- SRC-121, [Agent Skills specification](https://agentskills.io/specification),
+  evolving package format; permission metadata is not enforcement.
+- SRC-122, [MCP Apps overview](https://modelcontextprotocol.io/extensions/apps/overview),
+  evolving host/UI integration; isolation and permission behavior require host tests.
 
 All protocol names, roles, versions, fields, lifecycle claims, and compatibility
 claims require primary-source revalidation within 30 days of release.

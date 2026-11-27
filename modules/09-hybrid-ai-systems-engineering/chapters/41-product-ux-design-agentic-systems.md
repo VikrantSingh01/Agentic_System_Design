@@ -88,7 +88,7 @@ conditions. The interface must describe those enforced facts accurately.
 ### Product value loop
 
 ```mermaid
-flowchart LR
+flowchart TD
     J[User job and present pain] --> H[Value hypothesis]
     H --> S[Smallest suitable interaction]
     S --> O[Observable user outcome]
@@ -111,14 +111,11 @@ outcome and collect corrections. 5. Broaden adoption only when value and safety 
 ### Match interaction to autonomy
 
 ```mermaid
-flowchart LR
+flowchart TD
     W[Workflow] -->|measured adaptation helps| C[Copilot]
     C -->|bounded delegation helps| G[Delegated agent]
     G -->|risk or ambiguity grows| C
     C -->|task becomes predictable| W
-    W --- WC[Show steps, inputs, outputs, and validation]
-    C --- CC[Show suggestions, evidence, edit, accept, and reject]
-    G --- GC[Show mandate, plan, status, budget, approvals, and stop controls]
 ```
 
 **Takeaway:** higher autonomy requires stronger evidence and more explicit affordances (visible
@@ -135,7 +132,7 @@ when the task becomes predictable enough for a simpler form.
 
 ```mermaid
 stateDiagram-v2
-    direction LR
+    direction TB
     [*] --> Ready
     Ready --> Active: start with scope and budget
     state Active {
@@ -164,54 +161,64 @@ state when a dependency fails. 7. Allow cancellation from every active state, st
 work while preserving the record of prior effects. 8. Finish only with an outcome and evidence,
 including limitations when completion occurred in degraded mode.
 
-### Approval and error recovery sequence
+### Approval boundary
 
 ```mermaid
 sequenceDiagram
     participant U as User
     participant X as Experience
     participant P as Policy gate
-    participant T as Tool or service
     X->>U: Preview action, target, data, cost, timing, and undo limit
     U->>X: Approve this exact proposal or deny it
     X->>P: Proposal plus bound approval token
     P->>P: Check identity, payload digest, policy, and expiry
     alt valid approval
-        P->>T: Execute bounded action
-        T-->>P: Receipt or typed error
-        P-->>X: Outcome, evidence, and recovery options
-        X-->>U: Result and exact remaining consequence
-    else stale, changed, denied, or failed
+        P-->>X: Release only the approved action
+        X-->>U: Approved, execution result still pending
+    else stale, changed, denied, or expired
         P-->>X: No execution plus reason
         X-->>U: Explain failure and offer retry, edit, alternate path, or cancel
     end
 ```
 
-**Takeaway:** approval comprehension and recovery depend on previewing exact consequences before
-execution and returning specific evidence and options afterward.
+**Takeaway:** approval releases one exact action; it is not proof of successful execution.
 
 **Step by step:** 1. Preview the action, target, data, cost, timing, and
 undo limit. 2. Let the user approve only that proposal or deny it. 3. Send the proposal and bound
 approval token to policy enforcement. 4. Check identity, exact payload digest, policy, and expiry.
-5. If valid, execute the bounded action and return a receipt or typed error. 6. If stale, changed,
-denied, or failed, perform no action and give a specific reason. 7. Present only valid next steps:
-retry safely, edit, use an alternate path, or cancel.
+5. If valid, release only that action and show execution as pending. 6. If stale, changed,
+denied, or expired, perform no action and give a specific reason. 7. Explain available retry,
+edit, alternate-path, or cancel options without implying that a new approval bypasses policy.
+
+### Execution and recovery
+
+```mermaid
+flowchart TD
+    A[Execute the released action once] --> O{Observed outcome}
+    O -->|verified success| R[Show receipt and remaining effects]
+    O -->|known failure| F[Preserve work and offer safe recovery]
+    O -->|timeout or lost receipt| U[Unknown outcome: block blind retry]
+    U --> Q[Reconcile authoritative state]
+    Q --> O
+```
+
+**Takeaway:** a missing receipt is an unknown outcome, not permission to repeat an external effect.
+
+**Step by step:** 1. Execute the released action once. 2. Classify the observed outcome.
+3. For verified success, show the receipt and remaining effects. 4. For known failure, preserve
+work and offer recovery appropriate to that failure. 5. For a timeout or lost receipt, block
+blind retry and reconcile authoritative state. 6. Reclassify only from that evidence; if still
+unknown, remain stopped and offer escalation rather than looping indefinitely.
 
 ### Product evidence scorecard
 
 ```mermaid
-flowchart LR
-    V[Value: task success and time-to-value] --> G{All blocking thresholds pass?}
-    C[Control: corrections, approvals, and cancellation] --> G
-    T[Trust: false reliance and false distrust] --> G
-    A[Access: completion across assistive modes] --> G
-    R[Recovery: errors and degraded states] --> G
-    S[Safety and policy evidence] --> G
+flowchart TD
+    V[Record value and control evidence] --> T[Record trust and accessibility evidence]
+    T --> R[Record recovery, safety, and policy evidence]
+    R --> G{All blocking thresholds pass?}
     G -->|any blocking threshold fails| F[Fix, narrow, or stop]
-    G -->|all blocking thresholds pass| M[Inspect adoption and retention as diagnostics]
-    M --> D{Evidence supports expansion pace?}
-    D -->|yes| L[Limited release or expansion]
-    D -->|no or uncertain| F
+    G -->|all blocking thresholds pass| M[Eligible for expansion review]
 ```
 
 **Takeaway:** adoption and retention can inform a release decision, but they count as success
@@ -221,8 +228,24 @@ only when user value, control, accessibility, recovery, trust, and safety also p
 correction, approval, and cancellation behavior. 3. Measure false reliance and false distrust.
 4. Test completion with assistive technology and alternate interaction modes. 5. Test errors and
 degraded recovery. 6. Add safety and policy evidence. 7. Apply all thresholds at one gate.
-8. Use adoption and retention as diagnostics, never as substitutes for value or safety. 9. Expand
-only when every blocking threshold passes; otherwise fix, narrow, or stop the experience.
+8. Passing every threshold makes the product eligible for a separate expansion review; it does
+not automatically authorize expansion.
+
+### Expansion decision
+
+```mermaid
+flowchart TD
+    M[Blocking thresholds already passed] --> A[Inspect adoption and retention diagnostics]
+    A --> D{Evidence supports expansion pace?}
+    D -->|yes| L[Limited release or expansion]
+    D -->|no or uncertain| F[Fix, narrow, or stop]
+```
+
+**Takeaway:** expansion is a second decision, not a reward for high engagement.
+
+**Step by step:** 1. Enter only after blocking thresholds pass. 2. Inspect adoption and retention
+as diagnostics. 3. Expand in a limited way if evidence supports the pace. 4. Otherwise fix,
+narrow, or stop.
 
 None of these diagrams uses color as the only signal. Every state and decision is named in text,
 so the same meaning survives monochrome display, high-contrast mode, and text-only rendering.
@@ -334,6 +357,40 @@ grouped so assistive technology is not flooded. Focus stays stable unless the us
 move. Keyboard users can reach pause, cancel, approval detail, evidence, and errors in a logical
 order. Reduced-motion preferences are honored.
 
+### A draft task and a separately authorized send, five focused surfaces
+
+These wireframe-style mockups are a proposed Northstar contract, not a vendor feature claim.
+Bracketed labels are controls; each row is also the complete text alternative. Use separate
+views rather than forcing a plan, evidence browser, and approval into one dense chat message.
+The first three views belong to the draft-only task. The final two belong to a
+separate send task created only if the requester explicitly chooses **Create send task**.
+That transition must pass current identity, recipient, data-sharing, and scope policy
+checks and record a new mandate; the agent cannot create it on its own. If policy denies
+the transition, retain the draft and do not offer send approval. Exact-payload approval
+then authorizes one action within that new mandate, never expansion of the original one.
+
+| View | Visible text and controls |
+|---|---|
+| Mandate, before start | **Prepare class 7A reading pack.** Read only the 12 selected school sources; draft locally. No sending or source expansion. Limit: 20 minutes, 12 retrieval calls. At the limit: preserve draft and stop. [Edit scope] [Start research] |
+| Status, during work | **Running: search 4 of 12 sources checked.** Drafting and review remain. Budget: 4 calls used, 8 remaining; 6 of 20 minutes elapsed. No external effects. [Pause] [Change plan] [Cancel future work] |
+| Evidence, during review | **Claim: this policy applies to class 7A.** [Open policy, page 3, quoted passage] Retrieved today; document effective date not verified. One required source unavailable. [Correct claim] [Exclude source] |
+| Exact approval, in the new send task | **Requester-created send mandate validated. Send reviewed reading-pack.pdf, revision 3, now to class-7a@example.invalid as teacher@example.invalid.** One outbound message; accepted delivery cannot be recalled. [Inspect attachment and recipient] [Approve this send] [Edit] [Deny] Proposal expires in 2 minutes; any material edit requires new approval. |
+| Recovery, after timeout | **Delivery outcome unknown; automatic retry blocked.** Draft and approved payload retained. Nothing else will send. [Check delivery receipt] [Save local draft] [Cancel future work] Cancellation cannot recall a message already accepted. |
+
+The attachment preview must resolve to the same bytes and revision bound by approval. Do not
+substitute a mutable filename for inspectable content. Status and evidence links remain available
+while approval is pending. Announce state changes without stealing focus; WCAG 2.2's keyboard,
+focus-order, and status-message criteria provide testable accessibility anchors [SRC-066].
+
+**Bad interaction:** User: “Only draft it; exclude the old policy.” Agent: “Done! I sent it.
+Undo?” The system changed authority, ignored correction, and promised untested reversal.
+
+**Good interaction:** User: “Only draft it; exclude the old policy.” Agent: “Draft-only mandate
+retained. Old policy excluded; two dependent claims need review. No message sent. [Review changed
+claims] [Continue drafting] [Cancel].” Corrections change the actual plan, not just the reply.
+This implements the human-AI guidelines' support for dismissal and correction [SRC-113]; the
+mockups themselves still need user testing.
+
 ### Support interruption, pause, resume, redirect, and cancel
 
 Treat each control as a state transition with an enforceable postcondition:
@@ -350,6 +407,13 @@ Cancellation success is a product metric, not merely an API response. Measure wh
 queued work actually stop within the declared time. Preserve a receipt of completed actions and
 state that cancellation does not reverse them. When true undo is impossible, offer compensation
 only if it is honest, authorized, and understandable.
+
+Specify a **supervision mode**, not just an autonomy label: review each proposal, review only
+consequential actions, or monitor bounded work with exception alerts. Show when attention is next
+required and who receives the alert. Leaving the tab must not turn a required decision into
+implicit approval. “Pause requested; finishing the already-started atomic save” is distinct from
+“Paused; no new operations can begin.” Test interruption during a queued call, an in-flight
+effect, and approval waiting; the control must remain reachable in each state.
 
 ### Design approval for comprehension
 
@@ -409,10 +473,7 @@ identity, data, or safety boundary to preserve a smooth-looking experience.
 
 Communicate uncertainty from evidence, not decoration. Prefer statements such as "Three of five
 required sources support this claim; two were unavailable" or "The address is missing, so sending
-is blocked." A calibrated probability can be shown only when a defined method produced and
-validated it for this task. Do not invent a confidence score from model fluency, token
-probabilities, or a designer's intuition. Avoid excessive decimal precision when the evidence
-does not support it.
+is blocked." Do not invent a confidence score from fluency, token probabilities, or intuition.
 
 Show a probability only when a named method was calibrated on a representative held-out set for
 the current task and population. Record its error tolerance and round no more finely than that
@@ -1136,7 +1197,7 @@ if __name__ == "__main__":
 Expected output:
 
 ```text
-PASS: 7 deterministic product UX tests
+PASS: 8 deterministic product UX tests
 ```
 
 The program does not model language understanding. It exposes the interaction contract so product
@@ -1267,9 +1328,11 @@ environment, assistive modes, consequence class, known exclusions, and uncertain
 |---|---|---|
 | Task success | Users who produce an accepted outcome without a blocking policy or safety failure divided by attempts. | Define "accepted" with task evidence, not user sentiment alone. |
 | Time-to-value | Time from a user's start to the first outcome that materially advances the job. | Include waiting, approval, correction, and recovery time. |
-| Correction burden | Time, edits, turns, and cognitive effort needed to detect and repair errors. | Lower burden cannot come from hiding errors. |
+| Correction burden | Detection time plus active repair time; count edits, turns, lost user work, and a separate effort rating. | Report median and p95 per accepted task, plus abandoned tasks; hiding errors is not improvement. |
 | Approval comprehension | Users who can accurately state action, target, data, cost, and undo limit before approval divided by approval tasks. | Click-through rate is not comprehension. |
 | Cancellation success | Active tasks whose future work stops within the declared boundary and time divided by cancellation attempts. | Report prior effects separately; cancellation is not undo. |
+| Interrupt latency | Time from receipt of pause/cancel to the enforced no-new-work boundary; show UI acknowledgment latency separately. | Report p95 and boundary violations by operation type, including queued and in-flight work. |
+| Supervision cost | Active minutes inspecting status/evidence, reviewing approvals, and correcting per accepted task. | Count overlapping intervals once; report waiting separately and compare with the no-agent baseline. |
 | False reliance | Unsupported or wrong outputs accepted or acted upon divided by such outputs shown. | Segment by consequence and evidence presentation. |
 | False distrust | Supported useful outputs rejected divided by supported useful outputs shown. | The aim is calibrated reliance, not maximum acceptance. |
 | Accessibility completion | Users completing the task in each required assistive mode without inaccessible bypasses divided by attempts in that mode. | Do not average away a blocking failure in one mode. |
@@ -1281,6 +1344,11 @@ Also measure state accuracy, stale-approval denial, pause and resume success, bu
 preference consent and deletion success, evidence inspection, degraded-mode comprehension, support
 contacts, and incident reports. Review qualitative corrections to discover failure classes that
 aggregate rates hide.
+
+For example, a synthetic trial with 2 minutes detecting an error, 3 repairing it, and 4 on
+non-overlapping review has 5 minutes correction time and 9 minutes supervision time. These are
+measurement definitions, not published norms. Set task-specific targets; also track corrections
+whose intended scope was applied without unrelated edits or repeated user explanation.
 
 Engagement is not success. Longer conversations, more clicks, more approvals, and more frequent
 notifications can indicate friction or manipulation. Adoption and retention matter only when
@@ -1412,7 +1480,7 @@ py -3.11 product_ux_state_machine.py
 Expected trace:
 
 ```text
-PASS: 7 deterministic product UX tests
+PASS: 8 deterministic product UX tests
 ```
 
 The embedded synthetic fixtures are `SYNTHETIC_APPROVAL` and `SYNTHETIC_DESIGN`. Run these
@@ -1438,7 +1506,9 @@ credentials, personal data, external action, persistent service, or paid resourc
 
 - **SRC-113, Amershi et al., "Guidelines for Human-AI Interaction," CHI 2019.** Peer-reviewed,
   durable evidence: 18 guidelines spanning initial interaction, normal use, wrong behavior, and
-  behavior changes. Verified for this chapter 2026-09-06.
+  behavior changes, including efficient dismissal and correction.
+  [Official Microsoft Research publication page](https://www.microsoft.com/en-us/research/publication/guidelines-for-human-ai-interaction/).
+  Verified for this chapter 2026-09-06.
 - **SRC-114, Microsoft HAX Toolkit.** Living and volatile human-AI design toolkit. Use as design
   guidance, not product capability or usability proof; verified 2026-09-06 and reverify at use.
 - **SRC-115, Google PAIR Guidebook.** Living and evolving human-centered AI guidance. Reverify the
@@ -1453,6 +1523,7 @@ credentials, personal data, external action, persistent service, or paid resourc
 - **SRC-057, NIST, Artificial Intelligence Risk Management Framework (AI RMF 1.0).** Durable
   Govern, Map, Measure, and Manage risk functions. Verified 2026-09-06.
 - **SRC-066, W3C, Web Content Accessibility Guidelines (WCAG) 2.2.** Durable, testable web
-  accessibility success criteria. Verified 2026-09-06.
+  accessibility success criteria, including 2.1.1 Keyboard, 2.4.3 Focus Order, and
+  4.1.3 Status Messages. <https://www.w3.org/TR/WCAG22/>. Verified 2026-09-06.
 
 **Navigation:** [Previous: Chapter 40: Secure by Design AI Systems](40-secure-by-design-ai-systems.md) | [Module 09 overview](../README.md) | [Next: Chapter 42: Northstar on the Microsoft Stack](../../10-microsoft-synthesis-capstone/chapters/42-northstar-on-microsoft-stack.md)

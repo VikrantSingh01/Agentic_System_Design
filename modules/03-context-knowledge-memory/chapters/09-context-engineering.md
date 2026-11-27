@@ -221,7 +221,7 @@ For example, normalize each quality signal to the range 0 through 1, then rank e
 items with:
 
 $$
-	ext{packing score} =
+\text{packing score} =
 \frac{0.50(\text{relevance}) + 0.30(\text{source quality}) + 0.20(\text{freshness})}
 {\max(\text{tokens}, 1)} \times 100
 $$
@@ -254,6 +254,30 @@ use a conservative estimator, but it must call the number an estimate rather
 than an exact token count. Leave room for the next tool result and a safe error
 message. Enforce per-kind and per-item caps so one huge tool result cannot evict
 all other evidence.
+
+### A context reset is not a state reset
+
+A long-running run may exceed one useful working context while its task remains
+unfinished. Persist authoritative progress outside the model, then construct a new
+working context from current task state and approved evidence references.
+
+| Record | May be summarized for the next model call? | Source of authority |
+|---|---|---|
+| Retrieved passages | Yes, with source references and a way to retrieve originals. | Current source authorization and provenance. |
+| Conversation preferences | Only confirmed, relevant facts under the memory policy. | User consent and current task scope. |
+| Completed activity IDs and effect receipts | Present a concise view; do not replace durable originals. | Committed activity and destination records. |
+| Pending approval | Present its state, but never infer approval from a summary. | Exact approval record, expiry, and policy. |
+| Budget and cancellation | Present current values, not estimates remembered by the model. | Runtime counters and durable cancellation state. |
+
+Compaction is a lossy transformation. Test it with questions that depend on older
+constraints, source versions, unresolved contradictions, and revoked permission.
+A summary must not promote "the model proposed publication" into "publication approved."
+Keep the original evidence references and explicit uncertainty. If a necessary fact
+cannot be reconstructed safely, pause or retrieve it again within current authority.
+
+Measure compaction by retained constraints, answer support, stale-fact rate, token
+use, and accepted outcomes over multiple context resets. Token savings alone do not
+establish that a long-running agent still knows what it is allowed to do.
 
 ### 6. Order deliberately
 

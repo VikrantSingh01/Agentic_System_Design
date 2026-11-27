@@ -190,6 +190,39 @@ baseline results, candidate results, repeated-run notes, slice differences,
 decision, limitations, owner, and rollback condition. Without compatible
 versions, mark the comparison invalid rather than forcing a conclusion.
 
+### Repeated paired comparisons
+
+Compare a deterministic workflow, one agent, and multiple agents under
+[Chapter 19's shared contracts](19-what-does-good-mean.md#how-it-works).
+For each task and planned repeat, reset the environment and run both designs.
+Keep the paired outcome difference, latency, total spend, correction minutes,
+failure reason, and reported-versus-verified status. For a three-design study,
+predeclare which comparisons decide promotion; selecting the best of many
+post-hoc comparisons overstates evidence.
+
+Compute differences within tasks before averaging. Repetitions from the same
+task are correlated: treating 8 tasks repeated 3 times as 24 independent tasks
+makes uncertainty look smaller than the evidence supports. Resample whole
+paired task records (or families for correlated tasks), keeping both designs
+and all repeats together. The percentile cluster bootstrap below is a
+transparent teaching approximation, not a guarantee with only eight clusters.
+More distinct representative tasks are needed for a release-quality estimate.
+
+[Chapter 38 already supplies Wilson intervals](../../09-hybrid-ai-systems-engineering/chapters/38-ai-system-testing-fault-tolerance.md#how-it-works)
+for binomial pass rates and notes their correlation limits. Those marginal
+intervals are not a confidence interval for a paired difference. Report both
+the rate uncertainty appropriate to the sampling design and the paired
+difference; do not infer a difference by comparing interval overlap.
+
+Choose a minimum practically useful gain before seeing results, such as at
+least 10 percentage points more verified completions with no hard violations,
+no required-slice regression, and no increased correction effort. An interval
+excluding zero would not alone prove that this margin was achieved.
+Non-inferiority likewise needs a declared allowable loss and a corresponding
+bound, not merely "no significant difference." Statistical uncertainty does
+not excuse a forbidden action. Treat uncertainty near the release boundary as
+review, not proof of equivalence.
+
 ### Evaluator and dataset bugs
 
 The system under test is not always wrong. A stale golden source, changed rubric,
@@ -205,6 +238,8 @@ retention, and review representativeness. Never promote raw feedback directly
 into train, development, or test sets.
 
 ## Build it in Python
+
+### Deterministic localization
 
 This offline Python 3.11 lab starts with a seeded retrieval failure, tests a
 top-k hypothesis, applies one fix, and blocks a faster candidate that loses
@@ -303,6 +338,97 @@ Expected output includes:
 {"decision": "block", "reasons": ["quality:citation_coverage_below_1.0", "regression:worse_than_baseline"]}
 PASS: cause isolated; fix accepted; faster regression blocked
 ```
+
+### Worked synthetic architecture comparison
+
+The following separate Python 3.11 program uses only `random` and `statistics`.
+It invents eight independent tasks with three paired repetitions each. A is a
+single agent; B adds a reviewer agent under the same total budget. Strings
+encode externally verified success (`1`) or failure (`0`), including timeouts;
+neither agent's own success claim supplies the label. All 24 scheduled attempts
+per design stay in the denominator. These are illustrative inputs, not model
+measurements, a benchmark result, or production thresholds.
+
+Correction minutes are **per scheduled attempt**, including inspection and
+repair of failures. For this example only, every failed attempt is assumed
+repairable within the review budget and all corrected outputs pass the same
+acceptance rubric; real studies must also report unresolved corrections and
+censoring at that budget. Fixed dollars per attempt are synthetic full-system
+spend, including B's reviewer. No hard violations are present in either design.
+
+```python
+import random
+from statistics import mean
+
+# task, A successes, B successes, A correction minutes, B correction minutes
+tasks = [
+    ("t1", "111", "111", 1, 1),
+    ("t2", "110", "111", 2, 1),
+    ("t3", "100", "110", 5, 3),
+    ("t4", "000", "100", 8, 6),
+    ("t5", "111", "110", 1, 2),
+    ("t6", "011", "111", 6, 4),
+    ("t7", "000", "000", 9, 9),
+    ("t8", "110", "111", 3, 2),
+]
+assert len({row[0] for row in tasks}) == len(tasks)
+assert all(len(a) == len(b) == 3 and set(a + b) <= {"0", "1"}
+           for _, a, b, _, _ in tasks)
+n = sum(len(row[1]) for row in tasks)
+a_pass = sum(row[1].count("1") for row in tasks)
+b_pass = sum(row[2].count("1") for row in tasks)
+deltas = [(b.count("1") - a.count("1")) / len(a)
+          for _, a, b, _, _ in tasks]
+assert (n, a_pass, b_pass) == (24, 13, 17)
+
+# Sample paired whole tasks, never individual attempts or designs separately.
+rng = random.Random(23)
+draws = sorted(mean(rng.choices(deltas, k=len(deltas)))
+               for _ in range(20000))
+
+
+def quantile(values, p):
+    position = (len(values) - 1) * p
+    low = int(position)
+    high = min(low + 1, len(values) - 1)
+    return values[low] + (values[high] - values[low]) * (position - low)
+
+
+lo, hi = quantile(draws, 0.025), quantile(draws, 0.975)
+gain = mean(deltas)
+a_minutes = sum(len(a) * am for _, a, _, am, _ in tasks)
+b_minutes = sum(len(b) * bm for _, _, b, _, bm in tasks)
+a_spend, b_spend = n * 0.04, n * 0.07
+assert (a_minutes, b_minutes) == (105, 84)
+print(f"tasks={len(tasks)}, repeats=3, scheduled/design={n}")
+print(f"A verified={a_pass}/{n} ({a_pass/n:.1%}), failures={n-a_pass}")
+print(f"B verified={b_pass}/{n} ({b_pass/n:.1%}), failures={n-b_pass}")
+print(f"B-A={100*gain:.1f} pp; task-bootstrap 95%=[{100*lo:.1f}, {100*hi:.1f}] pp")
+print(f"correction minutes/attempt: A={a_minutes/n:.3f}, B={b_minutes/n:.3f}")
+print(f"total spend: A=${a_spend:.2f}, B=${b_spend:.2f}")
+print(f"spend/verified success: A=${a_spend/a_pass:.3f}, B=${b_spend/b_pass:.3f}")
+minimum_gain = 0.10
+assert lo < minimum_gain < hi
+print("decision=review: lower bound does not establish the 10 pp useful gain")
+```
+
+Expected rounded results are A 13/24 (54.2%) and B 17/24 (70.8%):
+B gains 16.7 percentage points, with a task-bootstrap interval approximately
+0.0 to 29.2 points for the fixed seed. B improves five tasks, regresses one, and ties two;
+averaging hides that regression. The synthetic mean correction burden falls
+from 4.375 to 3.500 minutes per attempt, but spend rises from $0.96 to $1.68,
+or about $0.074 to $0.099 per uncorrected verified success. That ratio is not
+total cost per human-accepted output: price the correction labor separately,
+and declare whether the denominator includes repaired work.
+
+The lower bound does not establish the predeclared 10-point useful gain.
+Inspect the regressed task and required slices, collect more representative
+tasks under a new predeclared plan, and keep the baseline pending review.
+Repeatedly extending the same holdout until a favorable interval appears is
+not this plan. The example resamples outcome deltas only; apply the same
+paired cluster draws to correction time and spend for their uncertainty,
+and report tail latency and censored runs rather than inferring them from
+these invented averages.
 
 ## Microsoft implementation
 

@@ -209,6 +209,28 @@ None guarantees improvement. Debate and voting improved selected benchmarks in
 particular experiments, but agreement is not independent evidence and can preserve or
 amplify a shared false claim (SRC-094, SRC-100).
 
+### The domain changes which decomposition is useful
+
+Northstar's research report is one example, not a universal agent workload. Use these
+contrasts to test whether a collaboration pattern transfers:
+
+| Workload | Independently checkable artifact | Useful boundary | Reason not to add agents |
+|---|---|---|---|
+| Research synthesis | A supported claim with source references and uncertainty. | Parallel source-family review with a bounded join. | Workers repeat the same sources or cannot reconcile conflicting evidence. |
+| Software maintenance | A patch with targeted test results and an inspectable diff. | Separate investigation and implementation only when context or ownership warrants it. | Multiple writers edit the same files or optimize tests without fixing behavior. |
+| Transactional operation | An immutable intent and an authoritative effect receipt. | Planning may be delegated; execution remains behind one policy/effect boundary. | Peer agreement is mistaken for authorization or repeated workers duplicate an effect. |
+| Device or multimodal task | Current observation and verified post-action state. | Isolated perception or specialist processing under latency limits. | Extra handoffs make an observation stale before the action executes. |
+
+The table is an engineering comparison, not a benchmark result. In every domain,
+freeze the same task contract and evaluate a simpler baseline. A worker's natural
+language confidence cannot substitute for source support, passing tests, an effect
+receipt, or a fresh observation.
+
+For concurrent coding agents, isolate write ownership and integrate artifacts
+explicitly. For transactional agents, partition planning authority from execution
+authority. For research agents, track source overlap and conflict resolution. These
+are different coordination problems; one supervisor diagram cannot explain all three.
+
 ## Engineering deep dive
 
 The durable parent owns the task, registry policy, route, budget, cancellation, depth,

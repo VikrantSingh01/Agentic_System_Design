@@ -80,36 +80,53 @@ in a safe stop.
 interface to the agent runtime. The runtime presents a typed action to a deterministic policy
 gate. An allowed action reaches the bounded tool; denial at the gate stops safely.
 
-### Engineering map: one request, many trust boundaries
+### Engineering map: evidence stays separate from authority
 
 ```mermaid
-flowchart LR
-    U[User] -->|identity + question| A[Application programming interface]
-    A -->|task + principal| R[Runtime]
-    R -->|bounded prompt| M[Model]
+flowchart TB
+    U[User] -->|identity and question| A[Admission]
+    A -->|scoped task| R[Runtime]
     R -->|authorized query| Q[Retrieval]
     Q -->|source request| S[Source]
     S -->|untrusted content| Q
     Q -->|labeled extracts| R
-    R -->|typed request| P[Policy gate]
-    P -->|allow| T[Tool gateway]
-    P -->|deny| D[Safe stop]
-    T -->|approved destination only| X[External destination]
-    R <--> C[Scoped memory]
-    R --> H[Approval service]
-    R --> E[Minimized evidence]
+    R -->|bounded context| M[Model]
+    M -->|proposal only| R
+    R <--> C[Scoped memory and state]
 ```
 
-**Takeaway:** every crossing changes what can be trusted; model output and retrieved content
-remain proposals or data, never authority.
+**Takeaway:** retrieved content, memory, and model output supply evidence or proposals,
+but none can create execution authority.
 
-**Step by step:** the user crosses into the application programming interface
-with identity and a question. The application programming interface passes an authenticated
-task to the runtime. The runtime separately calls the model, retrieval path, memory, approval
-service, and evidence store. Retrieval reauthorizes at the source and returns labeled untrusted
-extracts. A model proposal crosses a policy gate before a tool gateway can reach an allowlisted
-destination. A denial stops safely. Each crossing carries tenant, principal, purpose, policy
-version, and bounded data appropriate to that boundary.
+**Step by step:** admission verifies identity and creates a scoped task. Retrieval
+reauthorizes source access and returns labeled untrusted extracts. The runtime selects
+bounded context for the model and stores only permitted state or memory. The model
+returns a proposal, not a tool invocation or permission.
+
+### Engineering map: the effect boundary
+
+```mermaid
+flowchart TB
+    R[Runtime proposal] --> P{Current policy}
+    H[Exact approval record] --> P
+    P -->|deny or unknown| D[Safe stop]
+    P -->|allow bounded action| T[Tool gateway]
+    T -->|approved destination| X[External effect]
+    X -->|receipt or unknown outcome| T
+    T --> E[Minimized durable evidence]
+    D --> E
+```
+
+**Takeaway:** only the effect boundary can authorize a side effect, and it must retain
+evidence even when the outcome is denied or unknown.
+
+**Step by step:** the gateway checks a typed runtime proposal against current policy
+and exact approval where required. Denial or unavailable policy stops the action.
+An allowed action reaches only its approved destination. A receipt establishes the
+observed effect; a lost response produces an unknown outcome requiring reconciliation,
+not an assertion that nothing happened. Both paths preserve minimized evidence.
+Carry tenant, principal, task, purpose, policy version, and budget at each applicable
+crossing; a box or arrow label alone cannot enforce them.
 
 ### Untrusted-input flow
 

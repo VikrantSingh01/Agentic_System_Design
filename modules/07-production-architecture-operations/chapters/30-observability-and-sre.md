@@ -2,7 +2,7 @@
 
 > Status: reviewing
 > Owner: Agentic System Design maintainers
-> Last verified: 2026-09-06
+> Last verified: 2026-11-27
 
 **On this page**
 
@@ -111,9 +111,142 @@ queue age, saturation, and dependency health. A fast failed report is not succes
 SLOs state window, population, exclusions, owner, threshold, and action, and remain unmeasured
 until representative evidence ratifies them. Safety invariants have no spendable budget.
 
-Alerts name user impact, urgency, owner, and first runbook action. Dashboards support a
-question; they are not collections of every available chart. Incident records preserve
-minimized evidence and lead to blameless corrective actions.
+### Instrument the canonical boundaries
+
+Chapter 28's layers define where to observe, not permission to collect everything. L1 admission
+records offered/accepted/rejected work; L2 records queue age, transitions and durable
+finalization; L3 records capability duration and policy outcomes; L5 records commit conflicts,
+outbox backlog and artifact integrity. Control-plane spans cover rollout, migration and policy
+publication, separately from request traces.
+
+| Operation | Span boundary and useful minimized fields |
+|---|---|
+| `northstar.admit` | Request receipt to durable task/outbox commit; admission outcome, release ID, workload class |
+| `northstar.run_attempt` | One lease claim to checkpoint/receipt commit or safe pause; attempt number, checkpoint version, queue age, bounded error type |
+| `northstar.context_build` | Authorized source selection and assembly; passage count, selected token estimate, permission-version check outcome |
+| Logical model call | Start to full response or failure, including SDK retries; operation/provider/model, reported input/output token counts |
+| Logical tool execution | Policy-authorized dispatch through outcome/reconciliation boundary; allowlisted tool name, outcome, intent/receipt reference |
+| `northstar.artifact_commit` | Object verification and authoritative reference commit; byte count, version, digest-verification result |
+| `northstar.reconcile` | Scoped target lookup to persisted receipt or pause; found/absent/conflict/unavailable, never raw payload |
+
+Use spans to explain time and causal dependency. Durable intent, approval and receipt records
+explain whether an effect was authorized and happened. A successful HTTP span can coexist
+with a failed citation gate; a missing span can coexist with a completed effect.
+
+```mermaid
+flowchart LR
+    A[Admission span ends] --> P[Outbox publish span]
+    P -. trace context .-> W[Worker attempt 1]
+    W --> C[Checkpoint committed]
+    C -. saved correlation .-> R[Resumed attempt 2]
+    R --> O[Authoritative outcome]
+    W -. minimized copy .-> T[Sampled traces]
+    O --> U[Durable audit export]
+```
+
+**Takeaway:** resumed attempts are correlated timed work; durable outcomes survive trace loss.
+
+**Equivalent text description:** admission ends after durable acceptance; outbox publication
+propagates correlation to a worker attempt. A checkpoint lets another attempt resume and
+produce an authoritative outcome. Sampled tracing and durable audit export are separate paths.
+
+Carry [W3C `traceparent` and validated `tracestate`](https://www.w3.org/TR/trace-context/) in
+message metadata. A single causal consumer may use a propagated parent; batching, fan-in,
+redelivery and long-lived resumes can start a new attempt span/trace with links to earlier
+contexts. Preserve run/event/attempt IDs independently so investigators can join attempts even
+when sampling omitted the originating span. Do not keep a span open for hours of human
+approval or reuse a terminated span ID on restart.
+
+Validate trace header format, bound size and strip unsupported vendor fields at trust
+boundaries. Never put user names, document titles, credentials or authorization decisions in
+trace baggage. Trace IDs are neither tenant identity nor an access capability. External
+callers cannot choose tenant scope or force protected content capture with tracing headers.
+
+### Pin the new GenAI repository, not a moving convention name
+
+OpenTelemetry's dedicated
+[semantic-conventions-genai repository](https://github.com/open-telemetry/semantic-conventions-genai)
+now carries the GenAI documents. This chapter's verified teaching snapshot is commit
+**`81b5d438519f868a186bff088d9de24aefdb2f6b`**, checked 2026-11-27. The
+[pinned overview](https://github.com/open-telemetry/semantic-conventions-genai/blob/81b5d438519f868a186bff088d9de24aefdb2f6b/docs/gen-ai/README.md)
+marks these conventions **Development**, not stable.
+
+At this revision:
+
+- [Client inference](https://github.com/open-telemetry/semantic-conventions-genai/blob/81b5d438519f868a186bff088d9de24aefdb2f6b/docs/gen-ai/client-inference.md)
+  represents one logical model call, normally with `CLIENT` kind and name
+  `{gen_ai.operation.name} {gen_ai.request.model}`. Required attributes include
+  `gen_ai.operation.name` and `gen_ai.provider.name`; request model is conditionally
+  required when available. Input/output usage attributes are provider-reported counts,
+  not invented zeros when unavailable.
+- [Tool execution](https://github.com/open-telemetry/semantic-conventions-genai/blob/81b5d438519f868a186bff088d9de24aefdb2f6b/docs/gen-ai/execute-tool.md)
+  uses an `INTERNAL` span named `execute_tool {gen_ai.tool.name}` with
+  `gen_ai.operation.name=execute_tool` and an allowlisted tool name. The model/provider's
+  tool-call ID is correlation, not Northstar's durable scoped idempotency key.
+- [General GenAI spans](https://github.com/open-telemetry/semantic-conventions-genai/blob/81b5d438519f868a186bff088d9de24aefdb2f6b/docs/gen-ai/gen-ai-spans.md)
+  cover a logical operation through full response or termination, including automatic
+  retries. Nested HTTP attempt spans may explain transport failures; do not double-count
+  their latency or token usage as additional logical calls.
+- Inference input/output messages, system instructions and prompt variables are **Opt-In**;
+  tool arguments/results are **Opt-In**. Northstar disables them by default, including
+  content-reference fields. A link to a protected transcript is still sensitive metadata.
+
+These are bounded claims about the pinned documents, not a claim that every installed SDK
+or Azure exporter implements that snapshot. Record internal telemetry schema version, GenAI
+commit, core convention dependency, instrumentation package versions, exporter version,
+content-capture settings, and mapping tests in the release manifest. The pinned documents
+reference core semantic conventions `v1.45.0` and trace API guidance `v1.56.0`; an actual
+deployment must verify its own supported matrix.
+
+Keep domain fields under `northstar.*`, not fabricated `gen_ai.*` names. Older
+instrumentation may emit older span/metric shapes: normalize in a tested adapter, retain a
+schema/version discriminator, and rebuild dashboards deliberately. Do not silently combine
+old and new metric series or toggle new conventions halfway through a canary comparison.
+
+### Audit evidence is not a sampled trace
+
+| Data product | Truth, reliability and access |
+|---|---|
+| Trace | Diagnostic timing/causality; sampled and possibly dropped; short retention; operator access to minimized attributes |
+| Operational metrics | Aggregated counts/histograms; bounded labels; suitable for alerts, not individual effect proof |
+| Domain event/checkpoint | Transactional progress and resume truth; schema compatibility and deduplication; runtime access |
+| Audit record | Durable actor class, protected principal reference, policy/approval version, exact payload digest, intent, receipt and outcome; restricted audit access and policy retention |
+| Content artifact | Authorized report/source evidence under separate access and lifecycle controls; not copied into traces |
+
+Commit required effect evidence with the outcome and audit-outbox entry before acknowledging
+completion. Export audit records with retry and deduplication and monitor export lag. If
+mandatory local audit durability fails, pause new effects; if only trace export fails, preserve
+business state and diagnose the collector without repeating an effect. Export failure cannot
+erase a target receipt already observed.
+
+Use field allowlists before serialization and collector egress. Error strings can embed
+prompts, signed URLs or credentials: prefer bounded typed error codes and sanitized stack
+metadata. Hashing names or documents is not automatic anonymization; low-entropy values may
+be guessed. Use opaque references or tenant-scoped keyed transforms only when justified,
+with access and retention controls. Raw principal IDs belong in restricted evidence, not
+metric labels. Bound metric dimensions to operation, release cohort, workload class and
+outcome; run/trace/document IDs are lookup fields, never unbounded time-series labels.
+
+### Worked outcome SLI and actionable alert
+
+For a **synthetic** 30-day population of 10,000 eligible, durably admitted short-report tasks,
+a candidate 99.5% good-draft SLO allows 50 bad outcomes. A good outcome is an authorized,
+evaluated, citation-complete draft available within Chapter 29's 30 s budget. Count each run
+once at its deadline/terminal outcome; retries are not new successes. Define cancellation,
+test traffic and long-report exclusions before collection. Track admission success against
+eligible *offered* requests separately so load shedding cannot make the draft SLO look green.
+Human approval time is reported separately, not silently excluded from final-outcome latency.
+
+If 72 of 1,000 tasks in a synthetic alert window are bad, the bad fraction is 7.2% and burn
+rate is `0.072 / 0.005 = 14.4`. Require evidence in both short and long windows and a minimum
+denominator; these inputs illustrate arithmetic, not a measured paging threshold.
+Page the runtime owner for user-visible burn, attach release ID, queue age and dependency
+saturation, then follow the runbook: halt expansion, reduce admission, isolate the unhealthy
+dependency, reconcile unresolved effects, and verify outcome recovery. A policy leak pages
+security immediately and blocks promotion; it is not spendable error budget.
+
+Dashboards answer “which boundary consumed the budget?” and “which runs failed the outcome
+gate?” Incident evidence remains minimized and leads to owned corrective actions.
 
 ## Build it in Python
 
@@ -151,20 +284,24 @@ print("PASS: trace reconstructed, alert fired, protected fields rejected")
 ```
 
 The deterministic Python 3.11 lab uses synthetic values and no telemetry service.
+It checks field rejection and a toy correlation structure; it does not implement SDK
+propagation, tail sampling, cardinality storage limits or durable audit export.
 
 ## Microsoft implementation
 
-As of 2026-09-06, Azure Monitor OpenTelemetry export is a volatile Python integration
-candidate (SRC-047). Preserve Northstar's internal event schema and map at the adapter. Pin
-the external convention version (SRC-056), and reverify SDK, configuration, sampling, and
-supported fields within 30 days of release.
+[Azure Monitor's OpenTelemetry enablement guide](https://learn.microsoft.com/en-us/azure/azure-monitor/app/opentelemetry-enable?tabs=python)
+documents the Python integration surface. Treat it as a replaceable export adapter, not
+proof of GenAI convention compatibility or redaction. Test actual emitted span names,
+attributes, sampling and content defaults with the pinned package set. Reverify SDK,
+configuration, exporter support and data handling within 30 days of release.
 
 ## How leading teams approach it
 
-SRE guidance begins with objectives, actionable monitoring, and incident learning (SRC-028).
-Current Python agent tracing examples show spans and traces (SRC-021, SRC-025), but their SDK
-schemas are not domain contracts. Northstar records observable state, tool calls, policy
-decisions, and outcomes, never private chain-of-thought.
+Google's [Monitoring Distributed Systems](https://sre.google/sre-book/monitoring-distributed-systems/)
+distinguishes user-visible monitoring from internal signals and argues for actionable pages.
+OpenTelemetry supplies shared diagnostic conventions, not Northstar's audit or authorization
+contract. Record observable state, calls, policy decisions and outcomes, never private
+chain-of-thought.
 
 ## Failure lab
 
@@ -232,16 +369,21 @@ For each, name population, window, threshold, owner, runbook, and privacy-safe f
 
 ## Hands-on lab
 
-Extend the fixture with queue redelivery, resumed-worker spans, cardinality budgets, two SLO
+Use the receipt and denial evidence in the
+[offline companion](../../../case-study/northstar/README.md) to distinguish an authoritative
+outcome from a trace. Extend the fixture with queue redelivery, resumed-worker spans,
+cardinality budgets, two SLO
 windows, and a local runbook lookup. Test each seeded leak and false-success case. No service
 runs after the script exits.
 
 ## Sources
 
-- SRC-021, OpenAI, *OpenAI Agents SDK for Python documentation*. Volatile; accessed 2026-09-05.
-- SRC-025, OpenAI, *Tracing in the Agents SDK*. Volatile; accessed 2026-09-05.
-- SRC-028, Google, *Site Reliability Engineering*. Durable.
-- SRC-047, Microsoft, *Azure Monitor OpenTelemetry*. Volatile; accessed 2026-09-05.
-- SRC-056, OpenTelemetry, *Semantic conventions for generative AI systems*. Volatile; accessed 2026-09-05.
+- **SRC-141** - OpenTelemetry, [GenAI overview at commit `81b5d438519f868a186bff088d9de24aefdb2f6b`](https://github.com/open-telemetry/semantic-conventions-genai/blob/81b5d438519f868a186bff088d9de24aefdb2f6b/docs/gen-ai/README.md). Dedicated repository and Development status; evolving, checked 2026-11-27.
+- **SRC-142** - OpenTelemetry, [Pinned client inference conventions](https://github.com/open-telemetry/semantic-conventions-genai/blob/81b5d438519f868a186bff088d9de24aefdb2f6b/docs/gen-ai/client-inference.md). Span shape, usage and opt-in content; evolving, checked 2026-11-27.
+- **SRC-143** - OpenTelemetry, [Pinned tool execution conventions](https://github.com/open-telemetry/semantic-conventions-genai/blob/81b5d438519f868a186bff088d9de24aefdb2f6b/docs/gen-ai/execute-tool.md). Span shape and opt-in arguments/results; evolving, checked 2026-11-27.
+- **SRC-144** - OpenTelemetry, [Pinned GenAI span guidance](https://github.com/open-telemetry/semantic-conventions-genai/blob/81b5d438519f868a186bff088d9de24aefdb2f6b/docs/gen-ai/gen-ai-spans.md). Logical-operation duration, retries and content sensitivity; evolving, checked 2026-11-27.
+- **SRC-136** - W3C, [Trace Context](https://www.w3.org/TR/trace-context/). Standard correlation headers; Recommendation, checked 2026-11-27.
+- **SRC-145** - Google, [Monitoring Distributed Systems](https://sre.google/sre-book/monitoring-distributed-systems/). User-visible monitoring and actionable pages; durable, checked 2026-11-27.
+- **SRC-146** - Microsoft, [Enable OpenTelemetry in Application Insights](https://learn.microsoft.com/en-us/azure/azure-monitor/app/opentelemetry-enable?tabs=python). Export integration, not GenAI compatibility certification; volatile, checked 2026-11-27.
 
 **Navigation:** [Previous: Chapter 29: Reliability Engineering](29-reliability-engineering.md) | [Module 07 overview](../README.md) | [Next: Chapter 31: Deployment and Delivery](31-deployment-and-delivery.md)

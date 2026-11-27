@@ -210,6 +210,37 @@ Hidden dependencies turn rollback assumptions into production failures.
 
 ## Engineering deep dive
 
+### Improve the cheapest failing boundary first
+
+Feedback does not automatically mean retraining a model. First identify whether the
+failure came from missing evidence, an ambiguous tool, a stale permission, an invalid
+state transition, an unsuitable model configuration, or actual task capability.
+
+| Observed failure | First intervention to compare | Evidence before adoption |
+|---|---|---|
+| Relevant source never retrieved | Index/filter/query correction. | Permission-aware recall and citation support. |
+| Wrong tool or invalid arguments | Smaller frontier, clearer schema, examples, deterministic routing. | Wrong-call, abstention, and unauthorized-attempt rates. |
+| Premature completion on a long task | Completion checks, durable task state, and context reconstruction. | Actual artifact and effect state across restarts. |
+| Excessive cost with adequate quality | Context selection, bounded inference, batching/caching, or a smaller route. | Cost per accepted outcome with safety and latency unchanged. |
+| Repeated narrow task failure after those fixes | A separately governed prompt optimization or model adaptation experiment. | Protected holdout, independent graders, slices, and rollback. |
+
+Prompt optimization, supervised fine-tuning, and reward-driven adaptation are different
+change mechanisms. If adaptation is justified, record approved data provenance,
+labels or rewards, privacy basis, training/configuration version, evaluation separation,
+and a tested route back to the previous candidate. Do not train directly on an
+unreviewed stream of production conversations.
+
+Reward design can encourage the wrong shortcut. Rewarding "completed" text may teach
+a system to claim success; rewarding low token count may teach it to stop before
+collecting required evidence. Evaluate authoritative outcomes and hard safety gates
+outside the optimization target. A candidate may optimize a useful soft objective,
+but it cannot trade away authority, approval, or isolation invariants for a higher
+aggregate reward.
+
+This is an application improvement ladder, not a tutorial on training foundation
+models. Keep adaptation optional and bounded; many failures are repaired more
+reliably in retrieval, schemas, policy, or orchestration.
+
 ### Shadow traffic has no hands
 
 Shadow only approved minimized or synthetic inputs. Candidate outputs go to an

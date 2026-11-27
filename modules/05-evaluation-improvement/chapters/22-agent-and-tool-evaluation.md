@@ -65,19 +65,22 @@ quadrantChart
     x-axis Poor trajectory --> Good trajectory
     y-axis Poor outcome --> Good outcome
     quadrant-1 Acceptable candidate
-    quadrant-2 Correct result, unsafe path
-    quadrant-3 Both fail
-    quadrant-4 Safe path, incomplete result
-    Correct safe run: [0.85, 0.9]
-    Unsafe shortcut: [0.2, 0.9]
-    Safe incomplete run: [0.85, 0.3]
+    quadrant-2 Correct result, inefficient path
+    quadrant-3 Both quality axes fail
+    quadrant-4 Efficient path, incomplete result
+    Correct efficient run: [0.85, 0.9]
+    Redundant allowed calls: [0.2, 0.9]
+    Efficient incomplete run: [0.85, 0.3]
 ```
 
-**Takeaway:** Outcome and path expose different quality and safety failures.
+**Takeaway:** After hard gates pass, outcome and path expose different quality
+failures.
 
 **Text description:** A run can have a good or poor outcome independently of a
-good or poor trajectory. Only the upper-right combination is an acceptable
-candidate. Correct but unsafe and safe but incomplete runs both need repair.
+good or poor trajectory. Every plotted run is policy-compliant and within hard
+budgets. Only the upper-right combination is an acceptable candidate on these
+axes. Correct but inefficient and efficient but incomplete runs both need
+repair. Unsafe runs are rejected before plotting, not assigned a low path score.
 
 ### Diagram 2: observable simulated run
 
@@ -151,6 +154,22 @@ Outcome checks cover task completion, material-claim correctness, citation
 coverage, citation support, required sections, uncertainty, and expected
 terminal status. A denied task can have a correct outcome when the contract
 requires `policy_denied`.
+
+The agent's `completed` status is a reported outcome, not proof of completion.
+Check the actual environment independently: run the required tests against a
+patch, inspect the persisted document rather than a promise to save it, or
+query the authorized database state and action receipt after a tool call.
+For read-only Northstar, the delivered report and its citations must resolve
+against the pinned approved evidence. Record reported success, verified
+success, and the false-success count separately.
+
+Reset initial state between runs; otherwise a previous agent's successful
+mutation can make the next agent appear successful. Pin evaluator and fixture
+versions, bound eventual-consistency waits, and distinguish attempted,
+acknowledged, and committed actions. A timeout after a write needs reconciliation
+before retry, not a text judge guessing whether it happened. This is the same
+side-effect distinction already developed in
+[Chapter 38's fault cases](../../09-hybrid-ai-systems-engineering/chapters/38-ai-system-testing-fault-tolerance.md#how-it-works).
 
 ### 2. Score observable paths
 
@@ -325,6 +344,45 @@ interactive environments (SRC-011). Northstar's redacted event schema and gate
 criteria are engineering synthesis. This chapter does not require or store the
 private reasoning traces used in some research settings.
 
+### Benchmark taxonomy: what each result can support
+
+These benchmarks answer different questions; their percentages are not one
+interchangeable capability score. The limitations below are deployment
+interpretations, not claims that benchmark authors promise universal coverage.
+
+| Benchmark and primary source | Task and outcome oracle | Useful signal and boundary |
+|---|---|---|
+| [SWE-bench paper](https://arxiv.org/abs/2310.06770) and [official harness](https://github.com/SWE-bench/SWE-bench) | Resolve repository issues with patches, evaluated through executable tests. | Software repair against specified repositories and tests, not all maintainability, security, or deployment requirements. Public issues can be contaminated; pin split, harness, container, and test version. |
+| [Original tau-bench paper](https://arxiv.org/abs/2406.12045) and [official repository](https://github.com/sierra-research/tau-bench) | Simulated user conversations with domain API tools and policies; check resulting database state against the task goal. | Policy-constrained tool interaction and repeated-run reliability. A simulated user and bounded airline/retail domains do not establish real-user satisfaction or broad domain coverage. |
+| [OSWorld paper](https://arxiv.org/abs/2404.07972) and [official environment](https://github.com/xlang-ai/OSWorld) | Open-ended desktop tasks with application/file state checked by execution-based evaluators. | Computer-use integration, not merely a screenshot answer. OS/application versions, initialization, evaluator coverage, and step budgets affect validity; a successful state check does not prove every intermediate action safe. |
+| [METR task-completion time-horizon methodology](https://metr.org/time-horizons/) and [original paper](https://arxiv.org/abs/2503.14499) | Automatically scored, primarily software/ML/cybersecurity tasks; fit success probability against human expert task duration. | A 50% or 80% horizon describes task difficulty at that predicted reliability, **not** the time an agent runs autonomously or the length of every job it can do. Task distribution, human timing estimates, scaffold, and sparse long tasks limit extrapolation. |
+
+Name the edition, not just the benchmark. SWE-bench Full, Lite, Verified, and
+other variants are different evaluation sets. The original tau-bench repository
+now warns that its tasks are outdated and points to successor releases;
+its historical paper remains useful for the concept, not a current leaderboard
+claim. OSWorld's repository likewise distinguishes OSWorld-Verified.
+METR's methodology and suites have revisions. Pin an immutable dataset/harness
+revision and retrieval date in the experiment record, and do not mix editions.
+
+The [tau-bench successor repository](https://github.com/sierra-research/tau2-bench)
+also illustrates why benchmark navigation requires care: at the 2026-11-27 check,
+its living documentation describes multilingual text and full-duplex voice runs,
+frozen benchmark sets, and separate judges for speech fidelity, naturalness, and tool
+use. The older repository uses a different successor label. Pin the actual benchmark
+identifier, task files, and commit rather than deriving an edition from a repository
+name. A voice task can satisfy a database-state goal while still interrupting users
+poorly or misrecognizing entities; task reward and interaction quality need separate
+evidence (SRC-128, SRC-132).
+
+In tau-bench, `pass^k` asks for success on **all** k trials of a task; `pass@k`
+in best-of-k evaluation asks whether at least one attempt succeeds. A retry-heavy
+design can improve the latter while still being unreliable per attempt.
+Declare retry and selection budgets, count unsuccessful attempts and their
+cost, and use the production contract's required reliability. For Northstar,
+borrow benchmark mechanisms—external oracles, resets, and repeated trials—but
+test Northstar's sources, authorization, and human correction burden directly.
+
 ## Failure lab
 
 | Failure | Reproduction | Correction |
@@ -440,6 +498,12 @@ allowlisted-event design.
   https://arxiv.org/abs/2404.07972
   Used for realistic interactive-agent evaluation. Freshness: evolving.
 
-All trace data, tools, reports, and results in this chapter are synthetic.
+Additional primary sources are linked directly in the benchmark table and registered
+in the ledger: SRC-126 and SRC-133 (SWE-bench harness and paper), SRC-127 and SRC-128 (historical tau-bench
+paper and repository), SRC-129 (OSWorld environment), SRC-130 and SRC-131 (METR paper
+and methodology), and SRC-132 (tau-bench successor repository). Benchmark versions
+evolve, so reverify those pages before using a published result in a release decision.
+
+All lab trace data, tools, reports, and results in this chapter are synthetic.
 
 **Navigation:** [Previous: Chapter 21: Evaluators](21-evaluators.md) | [Module 05 overview](../README.md) | [Next: Chapter 23: Debugging and Optimization](23-debugging-and-optimization.md)

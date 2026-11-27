@@ -10,7 +10,11 @@ A beginner-to-production guide for designing, building, evaluating, securing, de
 
 **Read the book:** [Web edition](https://vikrantsingh01.github.io/Agentic_System_Design/) | [PDF edition](book/building-agentic-systems.pdf) | [Interactive interview guide](https://vikrantsingh01.github.io/Agentic_System_Design/agentic-system-design-interviews.html)
 
-The project teaches durable, vendor-neutral engineering principles first. Runnable examples live in each chapter's **Build it in Python** section. Microsoft technologies are introduced through supported Python SDKs and architecture mappings where they add practical value.
+The project teaches durable, vendor-neutral engineering principles first. Runnable examples live in each chapter's **Build it in Python** section. The [Northstar offline companion](case-study/northstar/README.md) connects retrieval, policy, approval, durable state, and recovery in one executable reference. Microsoft technologies are introduced through Python SDK candidates and architecture mappings whose support and deployment fitness require dated verification.
+
+**Evidence and compatibility:** the [maintenance appendix](back-matter/appendix-e-standards-and-evidence-maintenance.md)
+separates durable design rules, current protocol revisions, synthetic exercises, and historical
+product claims. A recent editorial pass does not mean every vendor claim has been reverified.
 
 ## Choose your path
 
@@ -76,14 +80,20 @@ The material is organized as 42 chapters across ten modules:
 
 ## Recurring case study
 
-**Northstar Research Assistant** begins as a transparent agent loop and grows into an enterprise system that searches approved sources, creates cited reports, acts under delegated user identity, requests approval for consequential actions, resumes long-running work, and supports multiple tenants and regions. Its files are an architecture and requirements contract for the recurring case study, not a runnable reference implementation.
+**Northstar Research Assistant** begins as a transparent agent loop and grows into a design
+for an enterprise system that searches approved sources, creates cited reports, acts under
+delegated user identity, requests approval for consequential actions, resumes long-running
+work, and supports multiple tenants and regions. The [architecture contract](case-study/northstar/architecture-contract.md)
+defines the broad requirements. The [offline companion](case-study/northstar/README.md)
+implements a deliberately smaller, synthetic vertical slice: it is executable teaching code,
+not a production service or evidence that every architectural requirement is implemented.
 
 ## Repository map
 
 Reader and source content:
 
 - `front-matter/`: reader guidance included in the PDF and web editions
-- `back-matter/`: production rollout, evaluation/test, security review, and system design interview appendices
+- `back-matter/`: production rollout, evaluation/test, security review, interview, and evidence-maintenance appendices
 - `modules/`: 42 chapters across ten modules, with exercises and local asset manifests
 - `case-study/northstar/`: architecture and requirements contract for the Northstar case study
 - `visuals/agent-system-journey/`: offline interactive journey through an agent system
@@ -111,6 +121,11 @@ All 42 chapters are present. The repository validator checks the module structur
 teaching sections, diagrams, and research briefs. Editorial review, companion assets, and
 source-freshness work continue in small, independently reviewed changes.
 
+The November revision deepens production and evaluation examples, distinguishes MCP protocol
+revisions and extensions, and connects the book to the executable offline Northstar companion.
+Synthetic example results illustrate mechanics, not measured provider performance. Dated
+Microsoft mappings remain candidates until their current deployment tests and source checks pass.
+
 ## Validate locally
 
 ```powershell
@@ -118,6 +133,22 @@ python scripts/validate_repository.py
 python -m unittest discover -s tests -v
 python visuals\agent-system-journey\tests\check_asset_offline.py
 ```
+
+## Run the connected offline example
+
+From the repository root, with Python 3.11 or newer:
+
+```powershell
+python case-study\northstar\reference.py demo --state-dir .northstar-demo
+```
+
+The demo shows an authorized synthetic report, an injection-induced denied proposal,
+rejected/expired approvals, and worker restart after a committed effect. Recovery
+reconciles the independent destination receipt and creates one effect for that task.
+The local SQLite files remain in `.northstar-demo/` for inspection and are ignored by
+Git. See the [companion guide](case-study/northstar/README.md) for state diagrams,
+limitations, test commands, and targeted cleanup. The model adapter is deterministic;
+this is an executable boundary reference, not an autonomous research product.
 
 ## Build the book
 
@@ -144,5 +175,22 @@ document-outline pane by default; readers can show or hide it with the viewer's 
 The printed contents lists verified page numbers for every module, chapter, appendix, glossary,
 and reference section. The glossary is generated from chapter vocabulary, and the global
 bibliography is generated from the approved source ledger so these views cannot drift manually.
+
+The web edition preserves chapter outlines and previous/next navigation, scopes heading
+anchors to their chapter, and numbers diagrams with accessible full-size controls.
+Open a diagram with its button; use `+`/`-` to zoom, `0` to reset, and Escape to
+close and return focus. The system-journey animation is copied locally for offline use.
+The companion guide, code, architecture contract, and tests are bundled locally with the
+web edition for offline access and downloads. These usability checks do not certify PDF accessibility
+or screen-reader reading order.
+
+The build also writes `book/building-agentic-systems-offline.zip` using the existing
+Python standard library (Python must be on PATH, or set `PYTHON` to its executable).
+Extract the **whole archive**, preserving its `book/` and `docs/` folders. Open
+`docs/index.html` for the offline reader or `book/building-agentic-systems.pdf` for
+the PDF. PDF companion/animation links use relative paths to the extracted `docs/`
+folder, not the author's machine. Some PDF viewers block local-file navigation;
+open the bundled web reader directly in that case. A standalone PDF does not contain
+the downloadable code or animation.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) before authoring or reviewing content.

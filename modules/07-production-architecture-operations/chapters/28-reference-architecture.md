@@ -2,7 +2,7 @@
 
 > Status: reviewing
 > Owner: Agentic System Design maintainers
-> Last verified: 2026-09-06
+> Last verified: 2026-11-27
 
 **On this page**
 
@@ -59,32 +59,34 @@ flowchart LR
 (3) the runtime coordinates work; (4) specialist gateways provide bounded capabilities; and
 (5) stores preserve authoritative state and artifacts.
 
-**Diagram D2: Engineering deep dive: control plane and data plane boundaries.**
+**Diagram D2: Canonical Northstar layers, not a list of microservices.**
 
 ```mermaid
 flowchart TB
-    subgraph CP[Control plane]
-        G[Governance and policy configuration] --> P[Deployment platform]
-        E[Evaluation and release gates] --> P
+    subgraph CP[Control plane: administrative authority]
+        G[Policy, identity, retention and budgets]
+        E[Evaluation, release manifest and deployment]
     end
-    subgraph DP[Data plane]
-        API[Application programming interface, or API, and admission] --> W[Durable workflow and runtime]
-        W --> MG[Model gateway]
-        W --> RG[Retrieval service]
-        W --> TG[Tool gateway]
-        W <--> ST[State stores]
+    subgraph DP[Data plane: request execution]
+        L0[L0 Experience] --> L1[L1 Admission and task contract]
+        L1 --> L2[L2 Durable coordination and context]
+        L2 --> L3[L3 Policy-enforced capability adapters]
+        L3 --> L4[L4 Models, authorized sources, effect targets]
+        L2 <--> L5[L5 Durable records and artifacts]
     end
-    DP -->|redacted events| O[Observability pipeline]
-    CP -->|versioned policy and releases| DP
+    G -->|validated versions| L1
+    G -->|recheck authority| L3
+    E -->|compatible release| L2
+    DP -->|minimized signals| O[Telemetry pipeline]
 ```
 
 **Takeaway:** administrative decisions enter through a versioned control plane; untrusted
 request content stays in the data plane and reaches telemetry only after redaction.
 
-**Equivalent text description:** (1) governance owns configuration; (2) evaluation controls
-release; (3) the application programming interface (API) admits data-plane work; (4) a durable
-runtime calls model, retrieval, and tool gateways; (5) stores hold state; (6) redacted events
-go to observability; and (7) no model or retrieved document can change control-plane policy.
+**Equivalent text description:** the control plane supplies approved configuration and
+compatible releases. A request travels from experience through admission, coordination,
+capability adapters, and dependencies; coordination also commits durable records. Telemetry
+receives minimized signals. No dependency response or prompt can edit administrative policy.
 
 **Diagram D3: Engineering deep dive: typed request and evidence sequence.**
 
@@ -129,10 +131,16 @@ evidence, and the workflow stores a versioned result.
 ## How it works
 
 Trace the synchronous request path first. Add asynchronous workflow, administrative, and
-evidence paths separately. Every applicable call carries `tenant_id`, `principal_id`,
-`run_id`, `trace_id`, `policy_version`, classification, region, and remaining budget. Model
-output and retrieved text are untrusted data. They cannot select credentials, rewrite policy,
-or invoke a tool directly.
+evidence paths separately. Northstar starts with one organization, one tenant, one primary
+region, approved sources, and internal publication only. Tenant-qualified keys and denial
+tests remain required even before a second tenant exists.
+
+An authenticated task envelope carries `tenant_id`, `principal_id`, `run_id`,
+`deadline_at`, `policy_version`, `release_manifest_id`, classification, approved source
+scope, permitted destination, and remaining step/token/cost ceilings. A trace identifier is
+correlation, not proof of identity. Workload credentials stay in the transport/provider
+adapter, never in the envelope, model context, or queue body. Model output and retrieved text
+are untrusted data; they cannot select credentials, rewrite policy, or invoke a tool directly.
 
 A component catalog records owner, interface, principal, data class, trust boundary, failure
 mode, and replacement path. Ownership is not hosting: a managed service may run code while
@@ -142,16 +150,82 @@ valid starting point when its logical boundaries remain testable.
 
 ## Engineering deep dive
 
-The minimum deployable set is an experience adapter, admission control, task service,
-runtime, policy decision point, model gateway, retrieval service, tool gateway, workflow
-service, stores, approval service, evaluation service, observability pipeline, governance
-control plane, and deployment platform. For each dependency, record deadline, failure domain,
-and degraded behavior. For each adapter, record a contract test so replacement feasibility is
-evidence rather than a promise.
+### One map, several deployment choices
 
-Northstar starts single-tenant and single-primary-region. The deployment decision record must
-leave final capacity, product, isolation tier, SLO, RPO, and RTO choices unresolved until
-representative evidence exists.
+The map below is the canonical logical decomposition for Chapters 28–32. A layer names a
+responsibility, not a process, container, team, or database.
+
+| Layer | Northstar responsibility and contract | What it must not own |
+|---|---|---|
+| L0 Experience | Submit bounded task; display draft, citations, approval status and authoritative outcome | Workload credentials or a claim that a generated answer proves publication |
+| L1 Admission | Verify caller; derive tenant from trusted identity; validate `TaskSpec`; reserve quota; commit task plus ready event | Trust client-supplied tenant or acknowledge work before durable acceptance |
+| L2 Coordination | Claim run; reconstruct bounded context; advance state machine; charge budgets; checkpoint; schedule approval and reconciliation | Treat model text or a sampled trace as durable truth |
+| L3 Capabilities | Independent policy decision; authorized retrieval; model adapter; schema-valid tool gate; exact-payload approval check | Bypass current authorization because an earlier call passed |
+| L4 Dependencies | Approved source systems, chosen model endpoint, internal publication target | Modify Northstar policy or issue execution credentials through returned text |
+| L5 Records | Transactional tasks, checkpoints, intents, receipts and outbox; separate artifact objects; derived index/cache | Use an eventually consistent index to decide whether an effect happened |
+| Cross-cutting operations | Minimized telemetry, audit export, access review, restoration and incident ownership | Turn telemetry export into administrative authority |
+| Control plane | Versioned policy, identities, connector allowlists, retention, budgets, evaluation and compatible release promotion | Accept a retrieved instruction as a policy update |
+
+A sensible initial hosting plan is **four application deployment units**, not sixteen
+microservices: (A) experience/API containing L0/L1 and approval endpoints; (B) worker containing
+L2 plus read-only retrieval/model adapters; (C) effect executor containing the effectful L3
+gateway; (D) administrative/release and maintenance jobs. A queue, transactional store,
+artifact store, and telemetry collector are supporting infrastructure. The policy library
+may run in A/B/C while D owns its approved configuration. Separate C because publication
+credentials must not be reachable from the model worker; separate D because administrative
+write privileges must not be reachable from request execution.
+
+The offline companion co-locates more of these logical contracts for teaching. It is not a
+production isolation boundary. One process can validate interface ownership, but code in
+that process can generally reach its credentials and memory. Stronger isolation requires
+separate principals/processes plus network and storage access controls. Split retrieval or
+model hosting later only when measured saturation, egress policy, ownership, or failure
+isolation justifies the extra deployment and on-call burden.
+
+### Follow one admitted task through identity, context, and events
+
+Consider synthetic task `run-204` from principal `researcher-a`, tenant `org-a`, using three
+approved source versions and report version 1:
+
+1. **Admit.** API verifies caller and effective source scope, creates the immutable task
+   specification, and commits `pending` plus `TaskReady` in one database transaction.
+   Return a run ID and status location, not a completion promise.
+2. **Deliver.** An outbox relay publishes a small versioned envelope with event ID, run ID,
+   checkpoint version and correlation context. It may publish twice after a crash.
+   The queue conveys notification, not the sole copy of task state.
+3. **Claim.** Worker authenticates with its own identity, loads the tenant-qualified task,
+   conditionally acquires a lease/fencing token, checks expiry, cancellation and current
+   authority, and reconstructs working context. Queue headers never override stored identity.
+4. **Observe and propose.** Retrieval intersects source permissions before content enters
+   context. Model receives bounded passages and typed observations, not credentials or the
+   full event log. A proposal returns through schema and policy validation.
+5. **Approve and execute.** Store an immutable report and exact action digest; a distinct
+   reviewer approves that digest, destination, version and expiry. Effect executor rechecks
+   current policy, source access, principal and approval, then records durable intent before
+   calling the target with a stable scoped idempotency key.
+6. **Commit and notify.** Persist authoritative receipt, checkpoint transition and outcome
+   event transactionally. A user-visible report reference is resolvable only after its object
+   exists. Settle queue delivery after the durable boundary, and reconcile unknown outcomes
+   rather than regenerating a proposal or inventing success.
+
+The [transactional outbox guidance](https://learn.microsoft.com/en-us/azure/architecture/databases/guide/transactional-out-box-cosmos)
+supports committing domain change and notification together; it does **not** make a
+remote publish atomic with Northstar's database. Chapter 29 works the remaining crash gap.
+[W3C Trace Context](https://www.w3.org/TR/trace-context/) specifies tracing propagation,
+not authorization; Chapter 30 defines its privacy-safe use across queue attempts.
+
+### Boundary acceptance evidence
+
+For each row in the map, name owner, transport identity, stored data class, region, dependency
+deadline, failure domain, and degraded behavior. Exercise an adapter replacement against the
+same task/receipt contract, rather than promising vendor neutrality by diagram.
+An API outage stops new admission but must not erase accepted work; a model outage pauses
+generation without disabling approval lookup; a telemetry outage cannot imply publication
+failure or success. Mandatory audit durability may block new effects even when sampled traces
+are unavailable. A stale policy snapshot pauses effect execution, not the policy checks.
+
+Candidate capacity, product, isolation tier, SLO, RPO, and RTO choices remain subject to
+representative testing. Architecture evidence here is logical ownership, not a benchmark.
 
 ## Build it in Python
 
@@ -198,18 +272,23 @@ Expected output: `PASS: single ownership and forbidden edges validated`.
 
 ## Microsoft implementation
 
-As of 2026-09-06, Microsoft Foundry is a volatile candidate platform surface for model,
-agent, evaluation, and operations projects (SRC-040). Azure Architecture Center is evolving
-design guidance, not Northstar's architecture contract (SRC-045). Reverify product names,
-scope, SDK support, identity, regions, and data handling within 30 days of release. Keep the
-Python lab and domain interfaces independent of these choices.
+On Azure, [managed identities](https://learn.microsoft.com/en-us/entra/identity/managed-identities-azure-resources/overview)
+can authenticate supported workloads to authorized downstream resources without embedding
+credentials. They do not automatically enforce a researcher's document permissions.
+Use separate least-privilege identities for admission, generation, publication and
+administration, and verify resource scopes and token audiences. The
+[Cosmos DB outbox example](https://learn.microsoft.com/en-us/azure/architecture/databases/guide/transactional-out-box-cosmos)
+requires domain records and outbox entries in the same transactional scope; its batch
+transaction cannot cross logical partitions. A relational implementation is another option.
+These are replaceable mappings, not selected products. Reverify service support, regions,
+identity and data handling within 30 days of a production release.
 
 ## How leading teams approach it
 
-Current managed runtime examples expose useful hosting boundaries (SRC-033, SRC-040,
-SRC-050), while published ML-systems research warns that hidden dependencies create
-production debt (SRC-070). The synthesis is to make responsibility and replacement explicit,
-not to copy any provider's product graph.
+The official outbox example makes the commit-to-notification gap explicit; managed identity
+documentation distinguishes human and workload identity. Northstar combines these ideas with
+its own source-scope, approval and recovery contracts. Do not copy a provider's product graph
+and assume it establishes end-user authority or a useful failure domain.
 
 ## Failure lab
 
@@ -280,16 +359,22 @@ unless a measured requirement justifies separation, and list unresolved decision
 
 ## Hands-on lab
 
-Run the Python catalog, add trust-boundary and required-context fields, then create tests for
+Run the Python catalog, then follow the
+[offline Northstar companion](../../../case-study/northstar/README.md).
+Its separate synthetic publisher demonstrates why an outcome receipt is not a model claim;
+it does not implement the four-unit deployment above. The companion is a deterministic,
+one-pass search-and-template baseline with separate SQLite stores. Its synthetic `Context`
+is test data, not authentication; it implements neither an autonomous loop nor a distributed
+runtime. Production envelopes, workload identities and deployment isolation in this chapter
+are design contracts, not guarantees supplied by that fixture. Add trust-boundary and
+required-context fields, then create tests for
 an orphaned retention duty, shared identity, direct model-to-tool call, and unredacted
 telemetry. Cleanup means deleting only the local synthetic practice file.
 
 ## Sources
 
-- SRC-033, Google Cloud, *Vertex AI Agent Engine overview*. Volatile; accessed 2026-09-05.
-- SRC-040, Microsoft, *Microsoft Foundry documentation*. Volatile; accessed 2026-09-05.
-- SRC-045, Microsoft, *Azure Architecture Center*. Evolving; accessed 2026-09-05.
-- SRC-050, AWS, *Amazon Bedrock AgentCore developer guide*. Volatile; accessed 2026-09-05.
-- SRC-070, NeurIPS, *Hidden Technical Debt in Machine Learning Systems*. Durable.
+- **SRC-134** - Microsoft, [Managed identities for Azure resources](https://learn.microsoft.com/en-us/entra/identity/managed-identities-azure-resources/overview). Workload authentication and downstream authorization; volatile, checked 2026-11-27.
+- **SRC-135** - Microsoft, [Transactional Outbox with Azure Cosmos DB](https://learn.microsoft.com/en-us/azure/architecture/databases/guide/transactional-out-box-cosmos). Domain/event atomicity and single-partition batch scope; evolving, checked 2026-11-27.
+- **SRC-136** - W3C, [Trace Context](https://www.w3.org/TR/trace-context/). Trace propagation headers, not an identity protocol; Recommendation, checked 2026-11-27.
 
 **Navigation:** [Previous: Chapter 27: Responsible AI and Governance](../../06-security-safety-governance/chapters/27-responsible-ai-governance.md) | [Module 07 overview](../README.md) | [Next: Chapter 29: Reliability Engineering](29-reliability-engineering.md)

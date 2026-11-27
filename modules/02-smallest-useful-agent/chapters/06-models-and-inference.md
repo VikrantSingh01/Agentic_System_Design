@@ -225,6 +225,33 @@ A **capability profile (versioned facts and measured results describing what a m
 
 Published benchmark scores can help form a shortlist. They cannot replace testing the actual task, prompt, settings, adapter, and deployment path.
 
+### Compare configurations, not just model names
+
+A model plus its inference settings and harness (the software that supplies context,
+tools, limits, and recovery) is the candidate under test. More reasoning, a larger
+context window, or more parallel samples can improve some tasks while adding latency,
+cost, and failure paths. Do not expose a setting as a universal quality slider.
+
+| Configuration decision | Useful experiment | Failure to include |
+|---|---|---|
+| Reasoning effort or inference budget, when supported | Compare accepted outcomes at several bounded settings on the same task families. | Budget consumed without reaching a terminal answer. |
+| Context length and compaction | Compare answer support before and after long histories and structured compaction. | Required constraint or evidence lost in the summary. |
+| Small/large-model routing | Compare a fixed route against a policy-gated escalation path. | The small model is confidently wrong and never escalates. |
+| Multiple candidates and selection | Count all generation and selection work, not only the winning answer. | Correlated errors or a judge preferring fluent unsupported output. |
+| Caching and batching | Measure cold/warm latency, isolation, expiry, and total resource use. | Stale evidence or a cross-tenant cache hit. |
+| Model upgrade with old harness | Compare old/new model crossed with old/new harness. | An old workaround reduces the new model's performance or hides a regression. |
+
+These are architecture experiments, not assertions that every provider exposes these
+controls. An adapter must reject an unsupported requested setting instead of silently
+ignoring it.
+
+For a synthetic comparison, imagine 100 tasks: configuration A accepts 90 at 2 units
+of total cost per attempted task; B accepts 94 at 3 units. Cost per accepted outcome
+is `200 / 90 = 2.22` for A and `300 / 94 = 3.19` for B. Neither is automatically
+better: first apply safety and minimum quality gates, then the product's quality,
+latency, and cost objective. Report uncertainty and human correction effort before
+retaining the extra complexity.
+
 ### 3. Send a normalized request
 
 Domain code should construct a provider-neutral request:

@@ -2,7 +2,7 @@
 
 > Status: reviewing
 > Owner: maintainers
-> Last verified: 2026-09-06
+> Last verified: 2026-11-27
 
 **On this page**
 
@@ -26,7 +26,9 @@ tools at once. It can increase prompt tokens, latency, wrong calls, and attack s
 
 The answer is not to make MCP decide everything. MCP is a protocol (a shared set of message and
 data rules) through which clients and servers can advertise and invoke capabilities. It is not a
-security boundary, an authorization system, or a universal orchestrator. The application still
+complete security boundary, the application's authorization policy, or a universal orchestrator.
+MCP specifies optional transport-level authorization, but support must be verified and does not
+grant domain permission. The application still
 owns identity, policy, workflow state, approvals, validation, and audit.
 
 The engineering goal is therefore precise: maintain a broad capability portfolio outside the
@@ -37,7 +39,7 @@ prompt, expose only a small authorized frontier for the current task, and let th
 
 By the end of this chapter, you can:
 
-- explain MCP discovery without treating MCP as a security boundary or universal orchestrator;
+- explain MCP discovery and optional transport authorization without treating them as domain permission;
 - define tool pollution and measure its quality, latency, cost, and security effects;
 - design a capability registry, task-scoped allowlist, and authorization-filtered `tools/list`;
 - filter by policy and preconditions before applying semantic or lexical retrieval;
@@ -106,7 +108,7 @@ sequenceDiagram
     C->>G: Request permitted tool view
     G->>S: tools/list with authorized context
     S-->>G: Tools this identity may discover
-    G->>R: Cache by server, tenant, identity class, policy version, protocol version, and cursor
+    G->>R: Cache by server, tenant, effective authority, policy, version, and cursor
     G-->>C: Minimal authorized frontier
     C->>G: Request selected invocation
     G->>G: Recheck authority, approval, and input
@@ -117,8 +119,9 @@ consequential decision.
 
 **Equivalent text description:** the user starts a scoped task. The client asks a policy gateway
 for a permitted view. The gateway obtains an authorization-filtered tool list from the server and
-caches it under keys that cannot mix tenants, policy versions, protocol versions, or identity
-classes. A cache hit across any of those boundaries is a security failure. The client receives a minimal
+caches it under keys that cannot mix tenants, policy versions, protocol versions, or effective
+authorization contexts. An identity class alone is insufficient when two users in that class
+have different resource grants. A cache hit across those boundaries is a security failure. The client receives a minimal
 frontier. When it selects a tool, the gateway independently rechecks authority, approval, and
 input before execution.
 
@@ -193,14 +196,26 @@ changed. A production client should:
 
 1. Follow pagination cursors until the intended authorized view is complete.
 2. Bound page count, bytes, and time so discovery cannot consume the whole run budget.
-3. Cache by server provenance, authorization context, policy version, and protocol version.
-4. Invalidate or refresh on `list_changed`, expiry, reconnect, policy change, or provenance change.
+3. Cache by server provenance, effective authorization context, policy version, protocol
+   version, and page cursor; preserve `ttlMs` and `cacheScope` hints.
+4. Invalidate or refresh on applicable list-change notifications, TTL expiry, lost
+   subscription continuity, policy change, or provenance change.
 5. Diff names and schema digests, quarantine unexpected changes, and record the drift.
 
 Authorization may change which tools a server returns. Therefore, a cache keyed only by server
 URL can leak tool existence across users. Absence from `tools/list` is also not a substitute for
 invocation authorization. Treat discovery filtering as least exposure and invocation filtering as
 mandatory enforcement.
+
+MCP 2026-07-28 removes protocol-level sessions and uses per-request version and
+capability metadata. A catalog must not depend on a vanished connection-local context.
+Observe change notifications through the supported `subscriptions/listen` contract;
+do not copy the older GET-stream pattern into a current adapter. A server's private
+cache hint forbids shared-cache reuse, but a public hint cannot override Northstar's
+stricter tenant or authorization requirements. A reconnect is not evidence of freshness:
+refresh if notification continuity cannot be established. See
+[Chapter 18's migration matrix](../../04-reasoning-workflows-collaboration/chapters/18-interoperability-protocols.md#mcp-migration-separate-wire-state-from-business-state)
+and SRC-119.
 
 ### 3. Build a minimal frontier
 
@@ -233,6 +248,46 @@ Treat text returned by tools as data, not as new instructions. Log the selection
 outcome with secrets and sensitive payloads redacted.
 
 ## Engineering deep dive
+
+### Discovery, instruction packages, and execution are separate decisions
+
+A skill package teaches a procedure; a tool performs an operation; an MCP App presents
+an interactive interface; an A2A peer accepts a delegated task. Do not rank these
+as interchangeable tool names. The [Agent Skills specification](https://agentskills.io/specification)
+packages instructions with optional scripts, references, and assets. Its experimental
+`allowed-tools` field is metadata, not a grant. A reviewed package can improve
+selection examples, but the gateway still decides what may run (SRC-121).
+
+For a research request, the selection chain might be:
+
+1. Admit a reviewed citation-check skill by version and digest.
+2. Discover authorized read capabilities for this tenant and task.
+3. Load only the schemas needed for the current research stage.
+4. Validate each selected call again at invocation.
+5. Present a review form through an approved host interface if useful.
+6. Bind any write approval to the final payload, never to a UI button label.
+
+Programmatic tool orchestration (using code to sequence and transform tool calls) can
+reduce repeated model calls and large intermediate results. It also moves risk into an
+execution environment. Let a bounded read-only routine aggregate approved source IDs,
+not inherit unrestricted credentials or call arbitrary network destinations. Apply
+the same per-call policy, effect budgets, provenance, and output limits even when a
+loop is generated by a model. Measure it against ordinary sequential tool calls;
+fewer visible model turns are not proof of lower total work or safer execution.
+
+### Worked frontier budget: count the selection overhead
+
+These numbers are a synthetic planning exercise, not provider performance claims.
+Suppose 100 schemas average 400 tokens each. Loading all tools costs 40,000 tokens
+before the user task or evidence. A discovery interface of 500 tokens plus five
+selected schemas costs 2,500 tokens. That saves 37,500 schema tokens, but selection
+also incurs catalog refresh, ranking latency, and possible missed capabilities.
+
+Compare all-tools, a static bundle, and retrieval on the same cases. Record authorized
+tool recall, wrong-call rate, abstention, selection latency, total tokens, and accepted
+outcomes. A smaller frontier that omits the only valid tool is not an optimization.
+Include near-identical names, paginated catalogs, stale schemas, distinct user grants,
+and a poisoned description. The right top-k is a measured tradeoff, not a magic number.
 
 ### Portfolio strategies
 
@@ -819,5 +874,9 @@ lab uses synthetic records, standard-library code, no network, no credentials, a
   not treat its findings as settled production guidance.
 - **SRC-059:** OWASP Top 10 for Large Language Model Applications. Volatile community risk taxonomy.
 - **SRC-060:** MITRE ATLAS. Evolving adversarial tactics, techniques, and mitigations.
+- **SRC-119:** [MCP 2026-07-28 changelog](https://modelcontextprotocol.io/specification/2026-07-28/changelog).
+  Per-request metadata, notification, and cache migration; verified 2026-11-27.
+- **SRC-121:** [Agent Skills specification](https://agentskills.io/specification).
+  Evolving instruction-package format; bundled code and permission hints require independent review.
 
 **Navigation:** [Previous: Chapter 38: AI System Testing and Fault Tolerance](38-ai-system-testing-fault-tolerance.md) | [Module 09 overview](../README.md) | [Next: Chapter 40: Secure-by-Design AI Systems](40-secure-by-design-ai-systems.md)

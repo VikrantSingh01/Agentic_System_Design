@@ -275,6 +275,49 @@ claim is actually supported by its cited passage.
 
 ## Engineering deep dive
 
+### Choose retrieval depth from the question, not the trend
+
+Long-context models do not remove the need to select permitted, current evidence.
+A graph does not make extracted relationships true. An agentic search loop does not
+justify unbounded queries. Compare methods using the same source snapshot, requester
+permissions, task set, citation checks, and total budget.
+
+| Question shape | Candidate starting point | Extra mechanism to test | Main failure |
+|---|---|---|---|
+| Exact identifier or clause | Keyword search and trusted metadata filters. | Hybrid search if synonyms matter. | Semantic similarity drops the exact version or negation. |
+| Answer in a few passages | Permission-filtered hybrid retrieval. | Bounded reranking and evidence diversity. | Relevant evidence never enters the candidate set. |
+| One permitted short document | Direct bounded context with source references. | Retrieval if length, latency, or permission boundaries demand it. | Large input hides a critical clause or stale section. |
+| Relationship across documents | Entity-aware retrieval with cited source spans. | Graph traversal over authorized evidence. | An extracted edge is unsupported or bridges a forbidden source. |
+| Corpus-wide themes | Deliberately sampled or hierarchical summaries. | Graph/community-summary methods. | Summaries erase minority evidence or leak restricted aggregate facts. |
+| Unknown evidence path | A bounded search-refine loop. | Additional query only when a named evidence gap remains. | Repeated search adds cost without improving support. |
+
+Microsoft's [GraphRAG documentation](https://microsoft.github.io/graphrag/) describes
+entity/relationship extraction, community hierarchies, and summaries used for retrieval
+(SRC-124). This is an implementation example, not proof that graphs beat hybrid
+retrieval on Northstar's tasks. Graph construction adds model calls, update costs,
+derived data, and authorization questions.
+
+Treat graph nodes, edges, and summaries as derived artifacts with source lineage.
+For example, "team A depends on supplier B" must retain the source spans that support
+the relationship. If one supporting source is revoked, invalidate or reauthorize
+derived material before exposing it. A global summary generated from mixed-permission
+documents is not safe merely because direct document reads are filtered later.
+
+### Worked stopping rule for iterative search
+
+Suppose Northstar must compare two policies. Its evidence manifest requires current
+scope, effective date, and one cited exception for each. The first query finds both
+scopes but only one exception. A second bounded query targets the missing exception;
+it must not broaden the tenant, date range, or source grants. Stop when the required
+evidence is supported, the search budget is exhausted, or no new eligible evidence
+appears under the declared no-progress rule.
+
+Track the marginal gain from each query: new required claims supported, duplicate
+passages, time, tokens, and cost. An exhausted search returns a named incomplete result
+with missing requirements, not an invented exception. Compare the loop against a
+single-query baseline: more searches are useful only if accepted outcomes improve
+enough to justify their cost and additional attack surface.
+
 ### Candidate generation versus final evidence
 
 Separate broad candidate generation from narrow evidence selection:
@@ -776,6 +819,10 @@ or payment.
 **Navigation:** [Previous: Chapter 10: RAG Foundations](10-rag-foundations.md) | [Module 03 overview](../README.md) | [Next: Chapter 12: Memory Without Mythology](12-memory-without-mythology.md)
 
 ## Sources
+
+- **SRC-124:** [Microsoft GraphRAG documentation](https://microsoft.github.io/graphrag/),
+  checked 2026-11-27. Evolving implementation example for graph extraction, communities,
+  and retrieval; comparative fitness and source-level authorization require local tests.
 
 - **SRC-005: Lewis et al., “Retrieval-Augmented Generation for
   Knowledge-Intensive NLP Tasks” (NeurIPS 2020).** Approved, durable. Supports

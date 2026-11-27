@@ -84,13 +84,23 @@ be careful.”
 ### Uncertain senses, bounded hands
 
 ```mermaid
-flowchart LR
-    T[Text] --> P[Interpret inputs]
-    I[Image] --> P
-    A[Audio] --> P
-    S[Screen] --> P
+flowchart TD
+    I[Text, image, audio, or screen] --> P[Interpret inputs]
     P --> W[Possible facts<br/>+ uncertainty]
-    W --> R[Rule check]
+    W --> Q[Side-effect-free action proposal]
+```
+
+**Takeaway:** interpreting an input produces evidence and a proposal, not authority to act.
+
+**Ordered prose walkthrough:** (1) text, images, audio, or screens supply observations;
+(2) interpretation produces possible facts and explicit uncertainty; (3) those facts can ground
+a side-effect-free action proposal. No tool action occurs in this view.
+
+### Authorization is a separate view
+
+```mermaid
+flowchart TD
+    Q[Action proposal and evidence] --> R[Rule check]
     R -->|allowed| H[Bounded actions]
     R -->|confirm| C[Human confirmation]
     R -->|deny| X[Stop safely]
@@ -101,11 +111,10 @@ flowchart LR
 **Takeaway:** uncertain inputs may suggest an action, but a separate rule check
 decides whether the runtime may use a bounded tool.
 
-**Ordered prose walkthrough:** (1) text, images, audio, and screens enter a step
-that interprets inputs; (2) it produces possible facts plus uncertainty; (3) a
-rule check evaluates the proposed use; (4) the check allows a bounded action,
-requests human confirmation, or stops; and (5) approval releases the bounded
-action while rejection stops it.
+**Ordered prose walkthrough:** (1) a proposal and its evidence reach the rule check;
+(2) the check allows a bounded action, requests human confirmation, or stops safely;
+(3) approval releases the bounded action, while rejection stops it. Confirmation is not a
+bypass: the rule check still enforces the safety envelope.
 
 ## Vocabulary
 
@@ -196,6 +205,13 @@ two, record disagreement, and stop when the target is ambiguous.
 Never assume the screen remains unchanged. Animations, pop-ups, navigation,
 another process, or network updates can make an old observation stale.
 
+**Disagreement example:** pixels show **Save draft**, but the accessibility node at that
+location is named **Submit**. Do not vote between channels or choose whichever agrees with the
+goal. Record the conflict, refresh both observations, and block the action until the target's
+identity and consequence are unambiguous. If the application never supplies a usable tree,
+switch only to a separately tested visual-only path with narrower authority, or ask the user
+to take over. Do not pretend that two-channel verification passed.
+
 ## Engineering deep dive
 
 ### Choose the least fragile tool
@@ -280,6 +296,12 @@ class Observation:
 Store only what is needed. Raw screenshots and audio often contain more private
 data than extracted facts.
 
+For screens, also bind evidence to the window or tab, document/form revision, viewport and
+coordinate scale, and relevant control identity. Give observations a short, task-specific
+freshness limit, but invalidate them immediately after navigation, an overlay, layout change,
+or another actor's edit. A screenshot captured one second ago can already be stale. A screenshot
+and tree captured at different times are not automatically one consistent observation.
+
 ### Propose before acting
 
 The planning component should return an **action proposal** (a side-effect-free
@@ -305,7 +327,7 @@ The runtime, not the model, checks:
 - Is the tool on the allowlist?
 - Are the arguments valid and narrowly scoped?
 - Does evidence come from a fresh observation?
-- Is the target unique in both the screenshot and accessibility tree?
+- Is the target unique and consistent across the required observation channels?
 - Is confidence above a calibrated threshold?
 - Is private information minimized?
 - Is confirmation required, specific, recent, and unexpired?
@@ -341,6 +363,23 @@ After an action:
 For example, after `press_save_draft()`, verify a new status such as
 `status(name="Draft saved")` and a changed revision identifier. Do not infer
 success because the button was clicked.
+
+Use this sequence as a concrete verification fixture:
+
+| Step | Evidence and decision |
+|---|---|
+| Observe | Capture form revision 8, current pixels, and tree; one enabled **Save draft** control agrees with the visual label. |
+| Propose | Save these synthetic fields as a draft; expected result is a newer draft revision with the same fields, not a submitted record. |
+| Recheck before dispatch | Re-resolve target and current form revision. If a pop-up covers it or fields changed, invalidate the proposal and any affected approval; observe and propose again. |
+| Act once | Invoke only the bounded save tool; keep an operation identifier for reconciliation. A click returning successfully is not a save receipt. |
+| Verify | Capture fresh evidence; compare saved fields and draft state, plus revision 9 or an authoritative save receipt. A generic success toast alone is insufficient. |
+| Recover | On timeout or conflicting evidence, show **Save outcome unknown; retry blocked**. Query saved state by operation identifier where supported, or stop for manual reconciliation. |
+
+Playwright's official [actionability documentation](https://playwright.dev/docs/actionability) (SRC-125)
+describes pre-action checks and auto-retrying assertions. These help implement target checks;
+they do not establish business authorization or prove that a record was saved. Do not force a
+click past an overlay or use assertion retries as permission to repeat a consequential write.
+The fixture above is a proposed application-level contract, not a guarantee from the browser.
 
 ### Strict limits: the safety envelope
 
@@ -384,6 +423,19 @@ numbers, messages, location, and bystanders. Before collecting them:
 9. provide a non-visual or non-audio path when practical.
 
 Do not treat a screenshot as harmless telemetry. It is user data.
+
+For a voice interface, distinguish **stop speaking**, **pause the task**, **cancel future
+actions**, and **stop microphone capture**. A spoken interruption should silence output promptly
+and acknowledge task state, but must not imply that an already-dispatched action was undone.
+Expose the same controls through keyboard and text; speech cannot be the only stop path.
+
+Before capture, disclose whether audio stays on-device or reaches a service, what is retained,
+and how deletion works. Provide a persistent microphone indicator and explicit capture-off
+control. When output is interrupted, discard queued speech so it cannot resume unexpectedly.
+Stopping playback does not itself end capture or delete buffered audio; implement and test those
+as separate privacy operations. Do not treat background speech, a bystander's voice, or an
+uncertain transcript as exact approval. These are design requirements for a voice-enabled
+extension; this chapter's offline lab still uses no microphone.
 
 ### Visual prompt injection
 
@@ -637,6 +689,7 @@ Before production, require all of these:
 
 - [ ] A structured API was considered before UI automation.
 - [ ] Screenshot and accessibility evidence have freshness limits.
+- [ ] Navigation, overlays, layout changes, and conflicting target evidence invalidate proposals before dispatch.
 - [ ] Tool, data, destination, permission, action, retry, and time limits are
       code-enforced.
 - [ ] Consequential actions require exact, current confirmation and
@@ -646,6 +699,7 @@ Before production, require all of these:
 - [ ] Telemetry is redacted and has an enforced retention schedule.
 - [ ] Quality, latency, safety, privacy, and cost budgets have release gates.
 - [ ] Operators have pause and kill controls.
+- [ ] Voice extensions distinguish output interruption, task cancellation, and microphone capture; non-voice controls remain available.
 - [ ] Canary rollout, rollback, and incident paths have been rehearsed.
 
 ### Production considerations
@@ -803,6 +857,12 @@ Approved source-ledger entries used:
 - **SRC-066: W3C, Web Content Accessibility Guidelines (WCAG) 2.2.** Supports
   testable web-accessibility criteria. <https://www.w3.org/TR/WCAG22/>.
   Freshness: durable.
+
+Additional primary implementation reference:
+
+- **SRC-125, Playwright, “Auto-waiting.”** Official actionability checks and assertion guidance;
+  not evidence of authorization or business-outcome correctness.
+  <https://playwright.dev/docs/actionability>. Freshness: volatile; reverify when implementing.
 
 These sources do not prove that a particular agent, interface, or control loop
 is safe. Product behavior and integration guidance must be reverified at
